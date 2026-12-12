@@ -1,0 +1,233 @@
+<!doctype html><html><head>
+<script>/* standalone shim: stands in for claude.ai-only APIs so downloads work on any host */
+(function(){if(window.claude)return;var dl={save:function(o){return new Promise(function(res){var d=o.data,b=d instanceof Blob?d:new Blob([d],{type:o.mimeType||o.type||'application/octet-stream'}),a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=o.filename||'download';document.body.appendChild(a);a.click();setTimeout(function(){URL.revokeObjectURL(a.href);a.remove()},1500);res({ok:true})})}};
+window.claude={use:function(n){return n==='downloads'?Promise.resolve(dl):Promise.reject(Object.assign(new Error('Not available outside claude.ai'),{code:'unavailable'}))}};})();</script>
+<meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>Type Crawl</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: one full-bleed stage; text lies on a tilted plane anchored at the bottom, recedes toward a vanishing point and drifts right in an endless loop. */
+:root {
+  --paper: #000000;
+  --ink: #ffffff;
+  --dim: #777777;
+  --line: #222222;
+  --display: "Archivo", "Arial Black", "Helvetica Neue", Arial, sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, Menlo, monospace;
+  --tilt: 58deg;
+  color-scheme: dark;
+}
+:root.inv { --paper: #ffffff; --ink: #0a0a0a; --dim: #8a8a8a; --line: #e4e4e4; color-scheme: light; }
+html, body { height: 100%; }
+body { background: var(--paper); color: var(--ink); overflow: hidden; font-family: var(--mono); }
+
+.app { height: 100%; display: flex; flex-direction: column; }
+
+.bar {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px 20px;
+  padding-block: 12px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  font-size: 11px; letter-spacing: .08em; text-transform: uppercase;
+  border-bottom: 1px solid var(--line);
+  position: relative; z-index: 3; background: var(--paper);
+}
+.bar .name { font-family: var(--display); font-weight: 900; font-stretch: 125%; font-size: 13px; letter-spacing: .02em; margin-right: auto; }
+.bar label { display: flex; align-items: center; gap: 8px; color: var(--dim); }
+.bar input[type=range] { width: 90px; accent-color: var(--ink); }
+.bar button {
+  font: inherit; letter-spacing: inherit; text-transform: inherit;
+  background: none; color: var(--ink); border: 1px solid var(--ink);
+  padding: 5px 10px; cursor: pointer;
+}
+.bar button:hover { background: var(--ink); color: var(--paper); }
+.bar button:focus-visible, .bar input:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+
+.stage {
+  flex: 1; position: relative; overflow: hidden; cursor: text;
+  perspective: 420px; perspective-origin: 50% 0%;
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0%, #000 38%);
+          mask-image: linear-gradient(to bottom, transparent 0%, #000 38%);
+}
+.plane {
+  --s: 1;
+  position: absolute; left: 50%; bottom: 6%;
+  width: min(78vw, 900px);
+  transform-origin: 50% 100%;
+  transform: translateX(-50%) rotateX(var(--tilt)) translateY(var(--push, 0px));
+  display: flex; flex-direction: column; align-items: center;
+  will-change: transform;
+}
+.ln {
+  font-family: var(--display); font-weight: 900; font-stretch: 125%;
+  font-size: calc(clamp(34px, 9vw, 120px) * var(--s));
+  line-height: .74; letter-spacing: -.04em; text-transform: uppercase;
+  text-align: center; width: 100%;
+  overflow-wrap: anywhere; white-space: pre-wrap;
+}
+/* committed rows: one line each, two copies that hand off at the screen edges */
+.row { position: relative; height: .74em; white-space: pre; }
+.row .cp {
+  position: absolute; left: 50%; top: 0;
+  transform: translateX(-50%);
+  will-change: transform;
+}
+.ln.cur::after {
+  content: ""; display: inline-block; width: .09em; height: .78em;
+  background: var(--ink); margin-left: .04em; vertical-align: -.02em;
+  animation: blink 1s steps(1) infinite;
+}
+.ln.cur:empty::before { content: "TYPE"; opacity: .14; }
+@keyframes blink { 50% { opacity: 0; } }
+
+.hint {
+  position: absolute; z-index: 2;
+  left: max(16px, env(safe-area-inset-left, 0px));
+  bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+  font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--dim);
+  pointer-events: none;
+}
+#src {
+  position: absolute; left: 0; bottom: 0; width: 1px; height: 1px;
+  opacity: 0; border: 0; padding: 0; font-size: 16px; resize: none;
+}
+@media (prefers-reduced-motion: reduce) { .ln.cur::after { animation: none; } }
+</style>
+
+<div class="app">
+  <div class="bar">
+    <span class="name">TYPE CRAWL</span>
+    <label for="tilt">Tilt <input id="tilt" type="range" min="20" max="75" value="58"></label>
+    <label for="size">Size <input id="size" type="range" min="40" max="160" value="100"></label>
+    <label for="speed">Drift <input id="speed" type="range" min="0" max="600" value="140"></label>
+    <button id="inv" type="button">Invert</button>
+    <button id="clr" type="button">Clear</button>
+  </div>
+  <div class="stage" id="stage">
+    <div class="plane" id="plane"></div>
+    <span class="hint">Type · Enter to push back</span>
+    <textarea id="src" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Type text"></textarea>
+  </div>
+</div>
+
+<script>
+(() => {
+  const plane = document.getElementById('plane');
+  const stage = document.getElementById('stage');
+  const src = document.getElementById('src');
+  const speedEl = document.getElementById('speed');
+  const root = document.documentElement;
+  const MAX = 60;
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (reduce) speedEl.value = 0;
+
+  let cur, push = 0;
+  const rows = [];   // { el, a, b, pos }
+
+  function newCur() {
+    cur = document.createElement('div');
+    cur.className = 'ln cur';
+    plane.appendChild(cur);
+  }
+
+  function commit(text) {
+    const t = text.trim() ? text : '';
+    const before = plane.offsetHeight;
+    const row = document.createElement('div');
+    row.className = 'ln row';
+    const a = document.createElement('span'); a.className = 'cp'; a.textContent = t || ' ';
+    const b = a.cloneNode(true);
+    row.append(a, b);
+    plane.replaceChild(row, cur);
+    rows.push({ el: row, a, b, pos: 0 });
+    newCur();
+    push += plane.offsetHeight - before;   // start shifted down by the added height, then ease back
+    while (rows.length > MAX) rows.shift().el.remove();
+  }
+
+  // one loop: ease the push-back, drift every row right, wrap at the screen edges
+  let last = performance.now();
+  function frame(now) {
+    const dt = Math.min(0.05, (now - last) / 1000); last = now;
+
+    push *= reduce ? 0 : Math.pow(0.86, dt * 60);
+    if (Math.abs(push) < 0.3) push = 0;
+    plane.style.setProperty('--push', push + 'px');
+
+    const speed = +speedEl.value;        // plane px per second: rows further back crawl slower on screen
+    const stageW = stage.clientWidth;
+    const W = plane.offsetWidth || 1;
+
+    // read
+    const m = rows.map(r => {
+      const scale = r.el.getBoundingClientRect().width / W || 1e-3;
+      return { visW: stageW / scale, textW: r.a.offsetWidth };
+    });
+    // write
+    rows.forEach((r, i) => {
+      // period = screen width: whatever slides past the right edge reappears at the left edge at the same moment
+      const P = Math.max(m[i].visW, m[i].textW + m[i].textW * 0.08);
+      r.pos += speed * dt;
+      let x1 = ((r.pos + P / 2) % P + P) % P - P / 2;
+      const x2 = x1 > 0 ? x1 - P : x1 + P;
+      r.a.style.transform = `translateX(calc(-50% + ${x1}px))`;
+      r.b.style.transform = `translateX(calc(-50% + ${x2}px))`;
+    });
+
+    requestAnimationFrame(frame);
+  }
+  newCur();
+  requestAnimationFrame(frame);
+
+  src.addEventListener('input', () => {
+    const v = src.value;
+    if (v.includes('\n')) {
+      const parts = v.split('\n');
+      for (let i = 0; i < parts.length - 1; i++) commit(parts[i]);
+      src.value = parts[parts.length - 1];
+    }
+    autoBreak();
+    cur.textContent = src.value;
+  });
+
+  // when the line being typed wraps, push the part that fits back automatically
+  function oneLineH() {
+    cur.textContent = 'X';
+    return cur.offsetHeight;
+  }
+  function autoBreak() {
+    const lh = oneLineH();
+    const fits = t => { cur.textContent = t; return cur.offsetHeight <= lh * 1.2; };
+    let v = src.value;
+    let guard = 0;
+    while (!fits(v) && guard++ < 50) {
+      let n = v.length - 1;
+      while (n > 1 && !fits(v.slice(0, n))) n--;
+      const sp = v.lastIndexOf(' ', n);
+      const cut = sp > 0 ? sp : n;          // break at a word boundary when there is one
+      commit(v.slice(0, cut));
+      v = v.slice(cut).replace(/^ +/, '');
+    }
+    src.value = v;
+  }
+
+  const focus = () => src.focus({ preventScroll: true });
+  stage.addEventListener('pointerdown', e => { e.preventDefault(); focus(); });
+  window.addEventListener('keydown', e => {
+    if (document.activeElement !== src && !e.metaKey && !e.ctrlKey && e.key.length === 1 && !/INPUT|BUTTON/.test(document.activeElement.tagName)) focus();
+  });
+  focus();
+
+  document.getElementById('tilt').addEventListener('input', e => root.style.setProperty('--tilt', e.target.value + 'deg'));
+  document.getElementById('size').addEventListener('input', e => plane.style.setProperty('--s', e.target.value / 100));
+  document.getElementById('inv').addEventListener('click', () => root.classList.toggle('inv'));
+  document.getElementById('clr').addEventListener('click', () => {
+    plane.innerHTML = ''; rows.length = 0; src.value = ''; push = 0; newCur(); focus();
+  });
+})();
+</script>
+
+</body></html>
