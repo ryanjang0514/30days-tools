@@ -1,0 +1,750 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<script>/* standalone shim: stands in for claude.ai-only APIs so downloads work on any host */
+(function(){if(window.claude)return;var dl={save:function(o){return new Promise(function(res){var d=o.data,b=d instanceof Blob?d:new Blob([d],{type:o.mimeType||o.type||'application/octet-stream'}),a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=o.filename||'download';document.body.appendChild(a);a.click();setTimeout(function(){URL.revokeObjectURL(a.href);a.remove()},1500);res({ok:true})})}};
+window.claude={use:function(n){return n==='downloads'?Promise.resolve(dl):Promise.reject(Object.assign(new Error('Not available outside claude.ai'),{code:'unavailable'}))}};})();</script>
+
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Wheel — Throw a Pot</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Serif+KR:wght@500;700;900&family=Noto+Sans+KR:wght@400;500;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#ece5da; --ink:#221a14; --mute:#85766a; --line:rgba(34,26,20,.16);
+  --paper:rgba(248,244,237,.82); --accent:#b4502a; --warn:#c98a2b; --bad:#b3261e; --ok:#5f7d4f;
+  --mono:'JetBrains Mono',ui-monospace,monospace; --serif:'Noto Serif KR',serif;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden;background:var(--bg);color:var(--ink);
+  font-family:'Noto Sans KR',system-ui,sans-serif;-webkit-font-smoothing:antialiased;user-select:none;-webkit-user-select:none}
+canvas#c{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:none}
+.ui{position:fixed;z-index:5}
+.paper{background:var(--paper);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border:1px solid var(--line);border-radius:14px}
+
+/* brand */
+.brand{top:22px;left:26px;pointer-events:none}
+.brand .t{font-family:var(--serif);font-weight:900;font-size:44px;letter-spacing:-.02em;line-height:1}
+.brand .s{font-family:var(--mono);font-size:10.5px;letter-spacing:.14em;color:var(--mute);margin-top:8px;text-transform:uppercase}
+.brand .rec{font-family:var(--mono);font-size:11px;color:var(--mute);margin-top:14px;line-height:1.7}
+.brand .rec b{color:var(--ink);font-weight:500}
+
+/* hint */
+#hint{top:24px;left:50%;transform:translateX(-50%);padding:10px 18px;font-size:14px;font-weight:500;
+  border-radius:999px;white-space:nowrap;pointer-events:none;transition:background .25s,color .25s;max-width:min(640px,90vw);overflow:hidden;text-overflow:ellipsis}
+#hint.warn{background:rgba(201,138,43,.16);border-color:rgba(201,138,43,.5);color:#6b4410}
+#hint.bad{background:rgba(179,38,30,.13);border-color:rgba(179,38,30,.45);color:var(--bad)}
+
+/* meters */
+.panel{top:22px;right:22px;width:248px;padding:16px 16px 14px}
+.panel h4{margin:0 0 12px;font-family:var(--mono);font-size:10.5px;font-weight:500;letter-spacing:.14em;color:var(--mute);text-transform:uppercase;display:flex;justify-content:space-between}
+.meter{margin-bottom:11px}
+.meter .lab{display:flex;align-items:baseline;gap:6px;font-size:13px;font-weight:500}
+.meter .lab em{font-style:normal;font-size:11px;color:var(--mute);font-weight:400}
+.meter .lab b{margin-left:auto;font-family:var(--mono);font-weight:500;font-size:12px}
+.bar{position:relative;height:6px;border-radius:3px;background:rgba(34,26,20,.09);margin-top:5px;overflow:hidden}
+.bar i{position:absolute;left:0;top:0;bottom:0;width:0;background:var(--ink);border-radius:3px;transition:background .2s}
+.bar .band{position:absolute;top:0;bottom:0;background:rgba(95,125,79,.22)}
+.bar i.warn{background:var(--warn)} .bar i.bad{background:var(--bad)} .bar i.ok{background:var(--ok)}
+.btns{display:flex;gap:8px;margin-top:14px}
+button{font:inherit;color:inherit;cursor:pointer;border:1px solid var(--line);background:rgba(255,255,255,.55);border-radius:10px;padding:9px 12px;font-size:13px;font-weight:500;transition:background .15s,transform .1s}
+button:hover{background:#fff}
+button:active{transform:translateY(1px)}
+button.primary{background:var(--ink);color:#f6f0e6;border-color:var(--ink);flex:1}
+button.primary:hover{background:#3a2d24}
+kbd{font-family:var(--mono);font-size:10px;padding:1px 5px;border:1px solid var(--line);border-radius:4px;color:var(--mute);margin-left:4px;background:rgba(255,255,255,.5)}
+button.primary kbd{color:#d9cdbd;border-color:rgba(255,255,255,.25);background:transparent}
+
+/* stats */
+.stats{left:26px;bottom:24px;font-family:var(--mono);font-size:11px;color:var(--mute);line-height:1.9;pointer-events:none}
+.stats b{color:var(--ink);font-weight:500;display:inline-block;min-width:64px}
+
+/* section */
+.section{right:22px;bottom:22px;width:248px;padding:12px 12px 8px}
+.section h4{margin:0 0 4px;font-family:var(--mono);font-size:10.5px;font-weight:500;letter-spacing:.14em;color:var(--mute);text-transform:uppercase;display:flex;justify-content:space-between}
+.section canvas{width:224px;height:170px;display:block}
+
+/* dock */
+.dock{left:50%;bottom:22px;transform:translateX(-50%);padding:8px;display:flex;align-items:stretch;gap:6px}
+.tool{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;width:78px;padding:9px 4px 8px;border-radius:10px;border:1px solid transparent;background:transparent}
+.tool .ic{font-size:19px;line-height:1;height:22px;display:flex;align-items:center}
+.tool .nm{font-size:12px;font-weight:500;white-space:nowrap}
+.tool .k{font-family:var(--mono);font-size:9.5px;color:var(--mute)}
+.tool:hover{background:rgba(255,255,255,.6)}
+.tool.on{background:var(--ink);color:#f6f0e6;border-color:var(--ink)}
+.tool.on .k{color:#bcae9d}
+.sep{width:1px;background:var(--line);margin:4px 4px}
+.water{width:78px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;border-radius:10px}
+.water.on{background:#3f6a86;color:#fff;border-color:#3f6a86}
+.speed{display:flex;flex-direction:column;justify-content:center;gap:6px;padding:0 10px;width:168px}
+.speed .row{display:flex;justify-content:space-between;align-items:baseline;font-size:12px;font-weight:500}
+.speed .row span{font-family:var(--mono);font-size:11px;color:var(--mute)}
+input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:4px;background:rgba(34,26,20,.14);border-radius:2px;outline:none}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:16px;height:16px;border-radius:50%;background:var(--ink);border:2px solid #f6f0e6;cursor:pointer}
+input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;background:var(--ink);border:2px solid #f6f0e6;cursor:pointer}
+.spin{width:64px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px}
+#desc{left:50%;transform:translateX(-50%);bottom:118px;font-size:12.5px;color:var(--mute);pointer-events:none;white-space:nowrap}
+
+/* cursor */
+#cur{position:fixed;z-index:4;left:0;top:0;width:34px;height:34px;margin:-17px 0 0 -17px;border-radius:50%;
+  border:1.5px solid var(--ink);pointer-events:none;display:flex;align-items:center;justify-content:center;
+  font-size:13px;transition:width .12s,height .12s,margin .12s,background .12s;opacity:0}
+#cur.down{width:24px;height:24px;margin:-12px 0 0 -12px;background:rgba(180,80,42,.22);border-color:var(--accent)}
+#cur span{position:absolute;left:24px;top:-6px;font-size:11px;font-weight:500;white-space:nowrap;background:var(--paper);border:1px solid var(--line);padding:2px 7px;border-radius:6px}
+
+/* overlays */
+.modal{position:fixed;inset:0;z-index:20;display:none;align-items:center;justify-content:center;background:rgba(236,229,218,.35)}
+.modal.show{display:flex}
+.card{width:min(420px,92vw);padding:28px 28px 22px;background:#f8f4ed;border:1px solid var(--line);border-radius:18px;box-shadow:0 30px 80px -30px rgba(34,26,20,.45)}
+.card .eyebrow{font-family:var(--mono);font-size:10.5px;letter-spacing:.16em;color:var(--mute);text-transform:uppercase}
+.card h2{font-family:var(--serif);font-weight:900;font-size:34px;letter-spacing:-.02em;margin:10px 0 8px;line-height:1.15}
+.card p{margin:0 0 8px;font-size:14px;line-height:1.65}
+.card .tip{font-size:13px;color:var(--mute);border-top:1px solid var(--line);padding-top:12px;margin-top:14px}
+.card .btns{margin-top:20px}
+#failCard h2{color:var(--bad)}
+.glazes{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin:18px 0 4px}
+.gz{display:flex;flex-direction:column;align-items:center;gap:7px;padding:10px 2px 8px;border-radius:12px;border:1px solid transparent;cursor:pointer}
+.gz:hover{background:rgba(255,255,255,.7)}
+.gz.on{border-color:var(--ink);background:#fff}
+.gz i{width:34px;height:34px;border-radius:50%;box-shadow:inset 0 -6px 10px rgba(0,0,0,.18),inset 0 4px 6px rgba(255,255,255,.35)}
+.gz b{font-size:13px;font-weight:500}
+.gz em{font-style:normal;font-family:var(--mono);font-size:9px;color:var(--mute);text-align:center;line-height:1.3}
+#result{position:fixed;z-index:20;left:26px;top:50%;transform:translateY(-50%);display:none;width:330px}
+#result.show{display:block}
+#result .grade{display:inline-block;font-size:12px;font-weight:700;padding:4px 10px;border-radius:999px;background:var(--ink);color:#f6f0e6;margin-bottom:6px}
+#result .score{font-family:var(--mono);font-size:56px;font-weight:500;letter-spacing:-.04em;line-height:1;margin:14px 0 4px}
+#result .score small{font-size:16px;color:var(--mute)}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px 14px;margin:16px 0 4px;border-top:1px solid var(--line);padding-top:14px}
+.grid div{font-size:11px;color:var(--mute)}
+.grid b{display:block;font-family:var(--mono);font-size:15px;font-weight:500;color:var(--ink);margin-top:2px}
+#kiln{position:fixed;inset:0;z-index:10;pointer-events:none;opacity:0;background:radial-gradient(ellipse at 50% 60%,rgba(255,140,40,.55),rgba(190,60,20,.25) 45%,rgba(60,20,10,.0) 80%);mix-blend-mode:multiply;transition:opacity .5s}
+#kilnTxt{position:fixed;z-index:11;left:50%;top:18%;transform:translateX(-50%);font-family:var(--serif);font-size:22px;font-weight:700;color:#5a1f0c;opacity:0;pointer-events:none;transition:opacity .4s}
+#flash{position:fixed;z-index:6;left:50%;top:70px;transform:translateX(-50%);font-size:13px;padding:7px 14px;border-radius:999px;background:var(--ink);color:#f6f0e6;opacity:0;transition:opacity .25s;pointer-events:none;white-space:nowrap}
+
+@media (max-width:900px){
+  .section,.stats{display:none}
+  .brand .t{font-size:32px} .brand .rec{display:none}
+  .panel{width:200px;padding:12px;top:14px;right:14px}
+  .dock{bottom:12px;max-width:96vw;overflow-x:auto}
+  .tool{width:62px}.tool .nm{font-size:11px}
+  .speed{width:120px}
+  #desc{bottom:104px}
+  #hint{top:auto;bottom:150px;font-size:12.5px;white-space:normal;text-align:center}
+}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+
+<div class="ui brand">
+  <div class="t">Wheel</div>
+  <div class="s">Throw a pot · Don't lose it</div>
+  <div class="rec">Tries <b id="rec-try">1</b> · Fails <b id="rec-fail">0</b> · Best <b id="rec-best">—</b></div>
+</div>
+
+<div class="ui paper" id="hint">The wheel is spinning</div>
+<div id="flash"></div>
+
+<div class="ui paper panel">
+  <h4><span>Clay status</span><span id="rpm">0 rpm</span></h4>
+  <div class="meter"><div class="lab">Center<em>wobble</em><b id="v-wob">0%</b></div><div class="bar"><i id="b-wob"></i></div></div>
+  <div class="meter"><div class="lab">Moisture<em>stay in the green</em><b id="v-moi">0%</b></div><div class="bar"><span class="band" style="left:25%;width:55%"></span><i id="b-moi"></i></div></div>
+  <div class="meter"><div class="lab">Stress<em>collapse risk</em><b id="v-str">0%</b></div><div class="bar"><i id="b-str"></i></div></div>
+  <div class="meter"><div class="lab">Wall<em>thinnest</em><b id="v-thk">—</b></div><div class="bar"><i id="b-thk"></i></div></div>
+  <div class="btns">
+    <button class="primary" id="btnFire">Fire it <kbd>F</kbd></button>
+    <button id="btnReset">New clay <kbd>R</kbd></button>
+  </div>
+</div>
+
+<div class="ui stats">
+  <div><b id="st-h">—</b>Height</div>
+  <div><b id="st-d">—</b>Max width</div>
+  <div><b id="st-w">—</b>Clay weight</div>
+  <div><b id="st-f">—</b>Floor</div>
+</div>
+
+<div class="ui paper section">
+  <h4><span>Cross-section</span><span id="sec-lbl"></span></h4>
+  <canvas id="sec" width="448" height="340"></canvas>
+</div>
+
+<div class="ui" id="desc"></div>
+<div class="ui paper dock" id="dock">
+  <button class="tool on" data-tool="1"><span class="ic">↕</span><span class="nm">Press / Pull</span><span class="k">1</span></button>
+  <button class="tool" data-tool="2"><span class="ic">⇥</span><span class="nm">Outer hand</span><span class="k">2</span></button>
+  <button class="tool" data-tool="3"><span class="ic">◎</span><span class="nm">Open</span><span class="k">3</span></button>
+  <button class="tool" data-tool="4"><span class="ic">⇤</span><span class="nm">Inner hand</span><span class="k">4</span></button>
+  <button class="tool" data-tool="5"><span class="ic">≈</span><span class="nm">Sponge</span><span class="k">5</span></button>
+  <div class="sep"></div>
+  <button class="water" id="btnWater"><span class="ic" style="font-size:18px">💧</span><span class="nm" style="font-size:12px;font-weight:500">Water</span><span class="k" style="font-family:var(--mono);font-size:9.5px;color:inherit;opacity:.6">hold W</span></button>
+  <div class="sep"></div>
+  <div class="speed">
+    <div class="row">Wheel speed<span id="spdv">55</span></div>
+    <input type="range" id="spd" min="0" max="100" value="55">
+  </div>
+  <button class="spin" id="btnSpin"><span class="ic" id="spinIc" style="font-size:16px">❚❚</span><span class="nm" style="font-size:11px">Stop</span><span class="k" style="font-family:var(--mono);font-size:9.5px;opacity:.6">Space</span></button>
+</div>
+
+<div id="cur"><span id="curLbl"></span></div>
+<div id="kiln"></div><div id="kilnTxt">In the kiln · 1,250°C</div>
+
+<div class="modal" id="failModal"><div class="card" id="failCard">
+  <div class="eyebrow">Failed</div>
+  <h2 id="failTitle">It slumped</h2>
+  <p id="failWhy"></p>
+  <p class="tip" id="failTip"></p>
+  <div class="btns"><button class="primary" id="btnRetry">Fresh clay <kbd>R</kbd></button></div>
+</div></div>
+
+<div class="modal" id="glazeModal"><div class="card">
+  <div class="eyebrow">Glaze</div>
+  <h2>Pick a glaze</h2>
+  <p>Once it's in the kiln, no more shaping.</p>
+  <div class="glazes" id="glazes"></div>
+  <div class="btns"><button id="btnBack">Keep throwing</button><button class="primary" id="btnBake">Fire</button></div>
+</div></div>
+
+<div class="card" id="result">
+  <div class="eyebrow" id="r-en">Finished</div>
+  <h2 id="r-name">Bowl</h2>
+  <span class="grade" id="r-grade">Fine work</span>
+  <div class="score" id="r-score">0<small> / 100</small></div>
+  <p id="r-comment"></p>
+  <div class="grid">
+    <div>Height<b id="r-h"></b></div><div>Width<b id="r-d"></b></div>
+    <div>Avg. wall<b id="r-t"></b></div><div>Wall evenness<b id="r-u"></b></div>
+    <div>Centering<b id="r-c"></b></div><div>Glaze<b id="r-g"></b></div>
+  </div>
+  <div class="btns"><button class="primary" id="btnAgain">Throw another <kbd>R</kbd></button></div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+/* ================= SIM ================= */
+const N = 80;
+const clamp=(v,a,b)=>v<a?a:v>b?b:v;
+const sstep=(a,b,x)=>{const t=clamp((x-a)/(b-a),0,1);return t*t*(3-2*t);};
+const gauss=(x,s)=>Math.exp(-(x*x)/(2*s*s));
+const S = {
+  r:new Float32Array(N), ri:new Float32Array(N), H:0.6, V0:0,
+  wobble:0.38, moist:0.6, stress:0, struct:0, fling:0, minT:9, maxR:0.5, floorIdx:-1,
+  speed:0, speedT:0.55, running:true, angle:0, tool:1, state:'throw',
+};
+let flashFn = ()=>{};
+function dy(){ return S.H/(N-1); }
+function volume(){
+  let v=0; const d=dy();
+  for(let i=0;i<N-1;i++){ const a0=S.r[i]*S.r[i]-S.ri[i]*S.ri[i], a1=S.r[i+1]*S.r[i+1]-S.ri[i+1]*S.ri[i+1]; v+=(a0+a1)*0.5*d; }
+  return v*Math.PI;
+}
+function resetClay(){
+  for(let i=0;i<N;i++){
+    const t=i/(N-1);
+    S.r[i]=0.5*Math.sqrt(Math.max(0.05,1-0.78*Math.pow(t,3)))*(1-0.04*Math.sin(t*9));
+    S.ri[i]=0;
+  }
+  S.H=0.62; S.V0=volume();
+  S.wobble=0.38; S.moist=0.6; S.stress=0; S.struct=0; S.fling=0; S.minT=9; S.floorIdx=-1;
+  S.state='throw';
+  enforce();
+}
+function renorm(){ const v=volume(); if(v>1e-6) S.H=clamp(S.H*S.V0/v,0.12,3.4); }
+function enforce(){
+  const r=S.r, ri=S.ri; let maxR=0;
+  for(let i=0;i<N;i++){ r[i]=clamp(r[i],0.03,1.75); if(r[i]>maxR) maxR=r[i]; }
+  let hollow=true; S.floorIdx=-1;
+  for(let i=N-1;i>=0;i--){
+    if(hollow && ri[i]>0.0005){ if(ri[i]>r[i]-0.001) ri[i]=r[i]-0.001; S.floorIdx=i; }
+    else { hollow=false; ri[i]=0; }
+  }
+  S.maxR=maxR;
+}
+function applyTool(dt,fx,fy,dyW){
+  const sf=sstep(0.06,0.35,S.speed);
+  if(sf<0.03){ flashFn('The wheel is stopped — press Space to spin it'); return false; }
+  const d=dy(), fr=Math.abs(fx), ease=0.55+clamp(S.moist,0,1)*0.9, r=S.r, ri=S.ri;
+  let f=0, touched=false;
+  if(S.tool===2){ // outside hand: push inward
+    for(let i=0;i<N;i++){
+      const w=gauss(i*d-fy,0.07); if(w<0.02) continue;
+      const gap=r[i]-fr; if(gap<=0) continue;
+      const del=gap*Math.min(1,3.2*w*sf*ease*dt), r1=r[i]-del;
+      if(ri[i]>0){ const A=r[i]*r[i]-ri[i]*ri[i], q=r1*r1-A; ri[i]=q>0.0004?Math.sqrt(q):0.02; }
+      r[i]=r1; f+=(del/dt)*(del/dt)*dt; touched=true;
+    }
+  } else if(S.tool===4){ // inside hand: push outward
+    if(S.floorIdx<0){ flashFn('Open the clay first with [3 Open]'); return false; }
+    for(let i=S.floorIdx;i<N;i++){
+      const w=gauss(i*d-fy,0.07); if(w<0.02) continue;
+      const gap=fr-ri[i]; if(gap<=0) continue;
+      const del=gap*Math.min(1,3.0*w*sf*ease*dt), ri1=ri[i]+del;
+      r[i]=Math.sqrt(r[i]*r[i]+ri1*ri1-ri[i]*ri[i]); ri[i]=ri1;
+      f+=(del/dt)*(del/dt)*dt; touched=true;
+    }
+  } else if(S.tool===3){ // open
+    if(fy>S.H+0.5) return false;
+    const target=Math.max(fr,0.035);
+    for(let i=0;i<N;i++){
+      const w=sstep(fy-0.02,fy+0.05,i*d); if(w<=0) continue;
+      if(ri[i]>=target) continue;
+      if(ri[i]===0 && target>r[i]-0.02) continue;
+      const del=(target-ri[i])*Math.min(1,3.0*w*sf*ease*dt), ri1=ri[i]+del;
+      r[i]=Math.sqrt(r[i]*r[i]+ri1*ri1-ri[i]*ri[i]); ri[i]=ri1;
+      f+=(del/dt)*(del/dt)*dt*0.6; touched=true;
+    }
+  } else if(S.tool===1){ // press down / pull up
+    if(fr>S.maxR+0.5||fy>S.H+0.9) return false;
+    if(dyW<0 && S.H>0.3){
+      const c=Math.min(0.03,-dyW*0.35*sf*ease);
+      for(let i=0;i<N;i++){
+        if(ri[i]>0){ const m=(r[i]+ri[i])/2, t=(r[i]-ri[i])/(1-c); r[i]=m+t/2; ri[i]=Math.max(0.0006,m-t/2); }
+        else r[i]/=Math.sqrt(1-c);
+      }
+      S.H*=(1-c); S.wobble-=c*1.25; touched=c>0;
+    } else if(dyW>0){
+      const a=Math.min(0.08,dyW*1.4*sf*ease);
+      for(let i=0;i<N;i++){
+        const w=gauss(i*d-fy,0.1); if(w<0.02) continue;
+        if(ri[i]>0){ const m=(r[i]+ri[i])/2, t=(r[i]-ri[i])*(1-a*w); r[i]=m+t/2; ri[i]=m-t/2; }
+        else r[i]*=(1-a*w*0.5);
+      }
+      S.wobble+=a*0.03; touched=a>0;
+    } else touched = fy<S.H+0.1 && fr<S.maxR+0.1;
+  } else if(S.tool===5){ // sponge
+    const nr=Float32Array.from(r), nri=Float32Array.from(ri);
+    for(let i=1;i<N-1;i++){
+      const w=gauss(i*d-fy,0.12); if(w<0.02) continue;
+      if(fr>r[i]+0.2) continue;
+      const k=Math.min(0.5,9*w*sf*dt);
+      nr[i]=r[i]+((r[i-1]+r[i+1])/2-r[i])*k;
+      if(ri[i]>0&&ri[i-1]>0&&ri[i+1]>0) nri[i]=ri[i]+((ri[i-1]+ri[i+1])/2-ri[i])*k;
+      touched=true;
+    }
+    r.set(nr); ri.set(nri);
+    if(touched){ S.wobble-=0.05*dt*sf; S.moist+=0.05*dt; }
+  }
+  const dryK=S.moist<0.25?1+(0.25-S.moist)/0.25*4:1;
+  const slowK=S.speed<0.3?1+(0.3-S.speed)*4:1;
+  S.wobble+=0.05*f*dryK*slowK;
+  return touched;
+}
+function computeStress(){
+  const d=dy(), r=S.r, ri=S.ri, fi=S.floorIdx;
+  if(fi<0){ S.minT=9; S.struct=0; S.fling=0; S.stress=0; return; }
+  const m=new Float32Array(N), t=new Float32Array(N);
+  let minT=9,sumT=0,cnt=0,maxRH=0;
+  for(let i=fi;i<N;i++){
+    m[i]=(r[i]+ri[i])/2; t[i]=r[i]-ri[i];
+    if(i>fi+1) minT=Math.min(minT,t[i]);
+    sumT+=t[i]; cnt++; if(r[i]>maxRH) maxRH=r[i];
+  }
+  if(fi>=N-2) minT=Math.min(minT,t[N-1]);
+  let worst=0;
+  for(let i=fi;i<N-2;i++){
+    let M=0; for(let j=i+1;j<N;j++) M+=m[j]*t[j]*d*(m[j]-m[i]);
+    let s=Math.abs(M)/(Math.max(m[i],0.05)*t[i]*t[i])/14;
+    const j2=Math.min(N-1,i+4), slope=Math.abs(m[j2]-m[i])/((j2-i)*d);
+    if(slope>1.2) s+=(slope-1.2)*(0.05/Math.max(t[i],0.01))*0.12;
+    if(s>worst) worst=s;
+  }
+  const soft=0.55+0.9*clamp(S.moist,0,1.2), avgT=sumT/cnt;
+  S.struct=worst*soft;
+  S.fling=S.speed*S.speed*(maxRH/0.9)*(0.05/Math.max(avgT,0.01))*0.45;
+  S.stress=S.struct+S.fling; S.minT=minT;
+}
+/* ================= ENDSIM ================= */
+</script>
+<script>
+(function(){
+if(!window.THREE){ document.getElementById('hint').textContent='Couldn\'t load the 3D engine. Please refresh.'; return; }
+const $=id=>document.getElementById(id);
+const canvas=$('c');
+const renderer=new THREE.WebGLRenderer({canvas,antialias:true});
+renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,2));
+renderer.shadowMap.enabled=true; renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+const scene=new THREE.Scene();
+scene.background=new THREE.Color('#ece5da');
+scene.fog=new THREE.Fog('#ece5da',7,16);
+const camera=new THREE.PerspectiveCamera(34,1,0.1,60);
+
+scene.add(new THREE.HemisphereLight('#fff7ec','#8c7663',0.62));
+const key=new THREE.DirectionalLight('#fff0dc',1.25);
+key.position.set(2.6,4.4,3.2); key.castShadow=true;
+key.shadow.mapSize.set(2048,2048);
+Object.assign(key.shadow.camera,{left:-3,right:3,top:3,bottom:-3,near:0.5,far:14});
+key.shadow.bias=-0.0006; key.shadow.radius=4;
+scene.add(key);
+const rim=new THREE.DirectionalLight('#d6e2f5',0.42); rim.position.set(-3.5,2.2,-2.5); scene.add(rim);
+const fill=new THREE.PointLight('#ffd9b0',0.25,10); fill.position.set(-2,1,3); scene.add(fill);
+
+// floor
+const floor=new THREE.Mesh(new THREE.CircleGeometry(14,64),new THREE.MeshStandardMaterial({color:'#e2d9cb',roughness:1}));
+floor.rotation.x=-Math.PI/2; floor.position.y=-0.62; floor.receiveShadow=true; scene.add(floor);
+
+// textures
+function canvasTex(w,h,draw){ const c=document.createElement('canvas'); c.width=w;c.height=h; draw(c.getContext('2d'),w,h); const t=new THREE.CanvasTexture(c); t.anisotropy=4; return t; }
+function rnd(seed){ let s=seed; return ()=>{ s=(s*16807)%2147483647; return (s-1)/2147483646; }; }
+const headTex=canvasTex(512,512,(g,w,h)=>{
+  const R=rnd(7); g.fillStyle='#7b6d62'; g.fillRect(0,0,w,h);
+  for(let k=0;k<14;k++){ g.strokeStyle=`rgba(${k%2?40:220},${k%2?30:205},${k%2?25:190},${0.05+R()*0.08})`; g.lineWidth=1+R()*4; g.beginPath(); g.arc(w/2,h/2,20+k*17+R()*8,0,Math.PI*2); g.stroke(); }
+  g.strokeStyle='rgba(30,22,18,.45)'; g.lineWidth=2;
+  for(let k=0;k<3;k++){ const a=k*Math.PI*2/3; g.beginPath(); g.moveTo(w/2+Math.cos(a)*70,h/2+Math.sin(a)*70); g.lineTo(w/2+Math.cos(a)*250,h/2+Math.sin(a)*250); g.stroke(); }
+  for(let k=0;k<260;k++){ g.fillStyle=`rgba(${150+R()*60},${110+R()*40},${80+R()*30},${R()*0.35})`; const a=R()*6.283, rr=40+R()*210; g.beginPath(); g.ellipse(w/2+Math.cos(a)*rr,h/2+Math.sin(a)*rr,2+R()*9,1+R()*3,a+1.57,0,6.283); g.fill(); }
+  g.fillStyle='#2b2420'; g.beginPath(); g.arc(w/2,h/2,9,0,6.283); g.fill();
+});
+const clayTex=canvasTex(1024,512,(g,w,h)=>{
+  const R=rnd(3); g.fillStyle='#ffffff'; g.fillRect(0,0,w,h);
+  for(let y=0;y<h;y+=2){ g.fillStyle=`rgba(80,50,30,${R()*0.07})`; g.fillRect(0,y,w,1+R()*2); }
+  for(let k=0;k<70;k++){ g.strokeStyle=`rgba(60,35,20,${0.04+R()*0.08})`; g.lineWidth=2+R()*5; const x=R()*w, y=R()*h; g.beginPath(); g.moveTo(x,y); g.bezierCurveTo(x+20,y+30,x+30,y+60,x+18+R()*30,y+90+R()*60); g.stroke(); }
+  for(let k=0;k<900;k++){ g.fillStyle=`rgba(${40+R()*40},${25+R()*20},${15},${0.25+R()*0.45})`; g.beginPath(); g.arc(R()*w,R()*h,0.6+R()*1.8,0,6.283); g.fill(); }
+  for(let k=0;k<200;k++){ g.fillStyle=`rgba(255,240,220,${0.3+R()*0.4})`; g.beginPath(); g.arc(R()*w,R()*h,0.6+R()*1.4,0,6.283); g.fill(); }
+});
+clayTex.wrapS=clayTex.wrapT=THREE.RepeatWrapping;
+
+// wheel
+const dark=new THREE.MeshStandardMaterial({color:'#3a332f',roughness:0.75,metalness:0.1,side:THREE.DoubleSide});
+const pan=new THREE.Mesh(new THREE.CylinderGeometry(1.58,1.5,0.34,80,1,true),dark); pan.position.y=-0.19; pan.receiveShadow=true; scene.add(pan);
+const panLip=new THREE.Mesh(new THREE.TorusGeometry(1.58,0.025,10,80),dark); panLip.rotation.x=Math.PI/2; panLip.position.y=-0.02; scene.add(panLip);
+const panBot=new THREE.Mesh(new THREE.CircleGeometry(1.5,80),new THREE.MeshStandardMaterial({color:'#4a403a',roughness:0.9})); panBot.rotation.x=-Math.PI/2; panBot.position.y=-0.355; panBot.receiveShadow=true; scene.add(panBot);
+const body=new THREE.Mesh(new THREE.CylinderGeometry(0.9,1.1,0.27,48),new THREE.MeshStandardMaterial({color:'#2d2724',roughness:0.6})); body.position.y=-0.49; body.castShadow=true; scene.add(body);
+const headSide=new THREE.MeshStandardMaterial({color:'#5d554f',roughness:0.45,metalness:0.4});
+const headTop=new THREE.MeshStandardMaterial({map:headTex,roughness:0.55,metalness:0.15});
+const head=new THREE.Mesh(new THREE.CylinderGeometry(1.15,1.13,0.07,96),[headSide,headTop,headSide]);
+head.position.y=-0.035; head.receiveShadow=true; head.castShadow=true; scene.add(head);
+
+// clay
+const spin=new THREE.Group(); scene.add(spin);
+const tilt=new THREE.Group(); spin.add(tilt);
+const clayMat=new THREE.MeshPhysicalMaterial({color:'#9a6446',map:clayTex,roughness:0.5,metalness:0,clearcoat:0,clearcoatRoughness:0.25,side:THREE.DoubleSide});
+const clay=new THREE.Mesh(new THREE.BufferGeometry(),clayMat); clay.castShadow=true; clay.receiveShadow=true; tilt.add(clay);
+
+// finger marker
+const fingerMat=new THREE.MeshBasicMaterial({color:'#b4502a',transparent:true,opacity:0.9,depthTest:false});
+const finger=new THREE.Mesh(new THREE.SphereGeometry(0.03,16,12),fingerMat); finger.renderOrder=999; scene.add(finger);
+const fingerRing=new THREE.Mesh(new THREE.RingGeometry(0.045,0.055,32),new THREE.MeshBasicMaterial({color:'#b4502a',transparent:true,opacity:0.5,depthTest:false,side:THREE.DoubleSide}));
+fingerRing.renderOrder=999; scene.add(fingerRing);
+
+// water drops
+const dropMat=new THREE.MeshStandardMaterial({color:'#9cc3dc',transparent:true,opacity:0.75,roughness:0.1});
+const drops=[]; for(let k=0;k<28;k++){ const m=new THREE.Mesh(new THREE.SphereGeometry(0.018,8,6),dropMat); m.visible=false; m.scale.y=1.6; scene.add(m); drops.push({m,v:0,alive:false}); }
+
+function buildGeo(){
+  const V=THREE.Vector2, pts=[], d=dy(), r=S.r, ri=S.ri;
+  pts.push(new V(0.0005,0));
+  for(let i=0;i<N;i++) pts.push(new V(r[i],i*d));
+  if(S.floorIdx>=0){
+    const m=(r[N-1]+ri[N-1])/2, t=r[N-1]-ri[N-1];
+    pts.push(new V(m+t*0.32,S.H+t*0.3)); pts.push(new V(m,S.H+t*0.42)); pts.push(new V(m-t*0.32,S.H+t*0.3));
+    for(let i=N-1;i>=S.floorIdx;i--) pts.push(new V(Math.max(ri[i],0.0005),i*d));
+    pts.push(new V(0.0005,Math.max(0,S.floorIdx*d-0.004)));
+  } else {
+    pts.push(new V(r[N-1]*0.6,S.H+0.012)); pts.push(new V(0.0005,S.H+0.016));
+  }
+  const g=new THREE.LatheGeometry(pts,72);
+  const old=clay.geometry; clay.geometry=g; old.dispose();
+}
+
+// ===== input =====
+const ray=new THREE.Raycaster(), plane=new THREE.Plane(new THREE.Vector3(0,0,1),0), hitP=new THREE.Vector3(), ndc=new THREE.Vector2();
+const P={x:0,y:0,in:false,down:false,fx:0,fy:0,prevFy:null,prevFx:null,hit:false};
+const cur=$('cur'), curLbl=$('curLbl');
+canvas.addEventListener('pointermove',e=>{P.x=e.clientX;P.y=e.clientY;P.in=true;});
+canvas.addEventListener('pointerdown',e=>{P.x=e.clientX;P.y=e.clientY;P.in=true;P.down=true;P.prevFy=null;P.prevFx=null;try{canvas.setPointerCapture(e.pointerId);}catch(_){}});
+window.addEventListener('pointerup',()=>{P.down=false;});
+canvas.addEventListener('pointerleave',()=>{P.in=false;});
+canvas.addEventListener('pointercancel',()=>{P.down=false;});
+
+const TOOLS={1:{n:'Press / Pull',ic:'↕',c:'#b4502a',d:'Drag down = press to center · Drag up = pull the walls up'},
+  2:{n:'Outer hand',ic:'⇥',c:'#b4502a',d:'Push in from outside to narrow — gently, slowly'},
+  3:{n:'Open',ic:'◎',c:'#3f6a86',d:'Press down from the top center to open · move sideways to widen the mouth'},
+  4:{n:'Inner hand',ic:'⇤',c:'#3f6a86',d:'Push out from inside to widen — too much at once and it collapses'},
+  5:{n:'Sponge',ic:'≈',c:'#5f7d4f',d:'Rub to even the surface · settles wobble a little, adds moisture'}};
+function setTool(t){ S.tool=t; document.querySelectorAll('.tool').forEach(b=>b.classList.toggle('on',+b.dataset.tool===t)); $('desc').textContent=TOOLS[t].d; curLbl.textContent=TOOLS[t].n; fingerMat.color.set(TOOLS[t].c); fingerRing.material.color.set(TOOLS[t].c); }
+document.querySelectorAll('.tool').forEach(b=>b.addEventListener('click',()=>setTool(+b.dataset.tool)));
+let watering=false; const bw=$('btnWater');
+const setWater=v=>{watering=v&&S.state==='throw';bw.classList.toggle('on',watering);};
+bw.addEventListener('pointerdown',e=>{e.preventDefault();setWater(true);});
+bw.addEventListener('pointerup',()=>setWater(false)); bw.addEventListener('pointerleave',()=>setWater(false));
+const spd=$('spd');
+spd.addEventListener('input',()=>{S.speedT=spd.value/100;$('spdv').textContent=spd.value;});
+function toggleSpin(){ S.running=!S.running; $('spinIc').textContent=S.running?'❚❚':'▶'; $('btnSpin').querySelector('.nm').textContent=S.running?'Stop':'Spin'; }
+$('btnSpin').addEventListener('click',toggleSpin);
+window.addEventListener('keydown',e=>{
+  if(e.repeat&&e.key.toLowerCase()!=='w') return;
+  const k=e.key.toLowerCase();
+  if('12345'.includes(k)&&k.length===1) setTool(+k);
+  else if(k==='w') setWater(true);
+  else if(k===' '){ e.preventDefault(); if(S.state==='throw') toggleSpin(); }
+  else if(k==='r') newClay();
+  else if(k==='f'&&S.state==='throw') openGlaze();
+  else if(k==='arrowup'){ spd.value=Math.min(100,+spd.value+5); spd.dispatchEvent(new Event('input')); }
+  else if(k==='arrowdown'){ spd.value=Math.max(0,+spd.value-5); spd.dispatchEvent(new Event('input')); }
+});
+window.addEventListener('keyup',e=>{ if(e.key.toLowerCase()==='w') setWater(false); });
+let flashT=0; flashFn=(msg)=>{ const f=$('flash'); if(f.textContent!==msg) f.textContent=msg; f.style.opacity=1; flashT=1.6; };
+
+// ===== record =====
+const REC={tries:1,fails:0,best:null};
+function updRec(){ $('rec-try').textContent=REC.tries; $('rec-fail').textContent=REC.fails; $('rec-best').textContent=REC.best==null?'—':REC.best+' pts'; }
+
+// ===== fail =====
+const FAILS={
+  wobble:['It flew off','The clay wobbled so far off-center it came off the wheel.','Start by dragging down on top of the clay with [1 Press / Pull] a few times to center it. Slow, light hands.'],
+  fling:['Flung by the spin','A wide, thin form was spinning too fast.','The wider the form, the slower the wheel (↓ key).'],
+  slump:['It slumped','The walls couldn\'t hold the weight above them.','Don\'t widen too much at once, and keep the lower walls thicker. Watch the stress meter.'],
+  tear:['The wall tore','The wall got thinner than 3mm and ripped.','Pull up slowly, in several passes. Stop when the wall meter turns yellow.'],
+  floor:['Punched through the floor','You opened too deep and went through the bottom.','Stop opening a little above the wheel head — leave about 1cm of floor.'],
+  wet:['Turned to mush','Too much water — the clay lost its strength and melted down.','Keep the moisture meter in the green. Short bursts of water.'],
+  dry:['Dried and cracked','You kept working the clay after it dried out.','Hold W to add water. Below 25% moisture your hands start to drag the clay.'],
+};
+const F={kind:null,t:0,mode:null,base:null,phi:0,v:new THREE.Vector3(),shown:false,H0:1};
+function fail(kind){
+  S.state='failing'; F.kind=kind; F.t=0; F.shown=false; REC.fails++; updRec(); setWater(false);
+  F.mode=(kind==='wobble'||kind==='fling')?'fly':'collapse';
+  if(F.mode==='fly'){ const a=Math.random()*6.283; F.v.set(3.1,2.1,0.4); }
+  else { F.base=Float32Array.from(clay.geometry.attributes.position.array); F.phi=Math.random()*6.283; F.H0=S.H; }
+}
+function showFail(){ const f=FAILS[F.kind]; $('failTitle').textContent=f[0]; $('failWhy').textContent=f[1]; $('failTip').textContent='TIP — '+f[2]; $('failModal').classList.add('show'); S.state='failed'; }
+function updateFail(dt){
+  F.t+=dt;
+  if(F.mode==='fly'){
+    if(F.t<0.25){ tilt.position.x=Math.sin(F.t*90)*0.03; }
+    else {
+      tilt.position.addScaledVector(F.v,dt); F.v.y-=6.5*dt;
+      if(F.v.lengthSq()>0){ tilt.rotation.z-=3.2*dt; tilt.rotation.x+=1.2*dt; }
+      const R=Math.hypot(tilt.position.x,tilt.position.z), fy=R<1.48?-0.35:-0.62;
+      if(tilt.position.y<fy){ tilt.position.y=fy; F.v.set(0,0,0); tilt.scale.y+=(0.45-tilt.scale.y)*Math.min(1,dt*14); tilt.scale.x+=(1.35-tilt.scale.x)*Math.min(1,dt*14); tilt.scale.z=tilt.scale.x; tilt.rotation.x*=0.9; tilt.rotation.z*=0.9; }
+    }
+  } else {
+    const s0=clamp(F.t/1.25,0,1), s=1-Math.pow(1-s0,3);
+    const pos=clay.geometry.attributes.position, a=pos.array, b=F.base, H0=F.H0;
+    const cx=Math.cos(F.phi), cz=Math.sin(F.phi);
+    for(let k=0;k<a.length;k+=3){
+      const x=b[k],y=b[k+1],z=b[k+2], f=clamp(y/H0,0,1.3), phi=Math.atan2(z,x);
+      const dir=0.55+0.45*Math.cos(phi-F.phi), rad=Math.hypot(x,z);
+      const nr=rad*(1+0.75*s*f*f*dir), ny=y*(1-0.66*s*f*(0.7+0.3*dir));
+      a[k]=Math.cos(phi)*nr+cx*0.32*s*f*f; a[k+1]=Math.max(0.002,ny); a[k+2]=Math.sin(phi)*nr+cz*0.32*s*f*f;
+    }
+    pos.needsUpdate=true; clay.geometry.computeVertexNormals();
+  }
+  if(F.t>1.6&&!F.shown){ F.shown=true; showFail(); }
+}
+
+// ===== glaze / fire =====
+const GLAZES=[
+  {n:'Baekja',e:'White porcelain',c:'#efebe1'},
+  {n:'Celadon',e:'Cheongja',c:'#9fb9a2'},
+  {n:'Buncheong',e:'Slip-coated',c:'#cbb99d'},
+  {n:'Tenmoku',e:'Black glaze',c:'#2b2321'},
+  {n:'Copper red',e:'Jinsa',c:'#8f2e25'},
+];
+let gIdx=1;
+const gwrap=$('glazes');
+GLAZES.forEach((g,i)=>{ const el=document.createElement('div'); el.className='gz'+(i===gIdx?' on':''); el.innerHTML=`<i style="background:${g.c}"></i><b>${g.n}</b><em>${g.e}</em>`; el.onclick=()=>{gIdx=i;[...gwrap.children].forEach((c,j)=>c.classList.toggle('on',j===i));}; gwrap.appendChild(el); });
+function openGlaze(){ if(S.state!=='throw') return; S.state='glaze'; setWater(false); $('glazeModal').classList.add('show'); }
+$('btnFire').onclick=openGlaze;
+$('btnBack').onclick=()=>{ $('glazeModal').classList.remove('show'); S.state='throw'; };
+const FIRE={t:0,from:new THREE.Color(),to:new THREE.Color(),r0:0.5,turn:0};
+$('btnBake').onclick=()=>{
+  $('glazeModal').classList.remove('show'); S.state='firing'; FIRE.t=0;
+  FIRE.from.copy(clayMat.color); FIRE.to.set(GLAZES[gIdx].c); FIRE.r0=clayMat.roughness; FIRE.turn=spin.rotation.y;
+  $('kiln').style.opacity=1; $('kilnTxt').style.opacity=1;
+};
+function classify(){
+  const r=S.r, H=S.H, D=S.maxR*2*15, ratio=S.H/(S.maxR*2);
+  if(S.floorIdx<0) return ['Lump','Let\'s call it sculpture'];
+  let bi=0; for(let i=0;i<N;i++) if(r[i]>r[bi]) bi=i;
+  let neck=9; for(let i=bi;i<N;i++) neck=Math.min(neck,r[i]);
+  const hasNeck=neck<S.maxR*0.62 && bi<N*0.8;
+  if(hasNeck){ if(ratio>0.75&&ratio<1.25&&neck>S.maxR*0.35) return ['Moon Jar','Dal-hangari']; return ratio>1.3?['Bottle','Bottle']:['Jar','Jar']; }
+  if(ratio<0.22) return ['Plate','Plate'];
+  if(ratio<0.55) return ['Bowl','Bowl'];
+  if(ratio<1.05) return ['Cup','Cup'];
+  if(ratio<1.9) return ['Vase','Vase'];
+  return ['Tall Cylinder','Cylinder'];
+}
+function score(){
+  const d=dy(), r=S.r, ri=S.ri, fi=S.floorIdx;
+  const center=clamp(1-S.wobble,0,1);
+  if(fi<0) return {total:Math.round(8+center*12),avgT:0,cv:1,center};
+  let sc=35; sc+=Math.min(S.H/1.3,1)*15;
+  const ts=[]; for(let i=Math.min(fi+3,N-1);i<N;i++) ts.push(r[i]-ri[i]);
+  const mean=ts.reduce((a,b)=>a+b,0)/ts.length;
+  const sd=Math.sqrt(ts.reduce((a,b)=>a+(b-mean)*(b-mean),0)/ts.length), cv=sd/mean;
+  sc+=(1-Math.min(cv/0.5,1))*15;
+  const thin=mean<0.033?mean/0.033:mean>0.06?Math.max(0,1-(mean-0.06)/0.08):1; sc+=thin*15;
+  sc+=center*12;
+  let rough=0; for(let i=1;i<N-1;i++) rough+=Math.abs(r[i-1]-2*r[i]+r[i+1]); rough/=N;
+  sc+=(1-Math.min(rough/0.004,1))*8;
+  return {total:Math.round(clamp(sc,0,100)),avgT:mean,cv,center};
+}
+function showResult(){
+  const [name,en]=classify(), s=score();
+  const grade=s.total>=85?['Masterpiece','Straight from the kiln to the museum.']:s.total>=70?['Fine work','A housewarming gift you can be proud of.']:s.total>=50?['Usable','It\'ll hold your keys just fine.']:['Study piece','The next lump will be better.'];
+  $('r-name').textContent=name; $('r-en').textContent='Finished'+(en!==name?' · '+en:''); $('r-grade').textContent=grade[0];
+  $('r-score').innerHTML=s.total+'<small> / 100</small>'; $('r-comment').textContent=grade[1];
+  $('r-h').textContent=(S.H*15).toFixed(1)+' cm'; $('r-d').textContent=(S.maxR*30).toFixed(1)+' cm';
+  $('r-t').textContent=s.avgT?(s.avgT*150).toFixed(1)+' mm':'—'; $('r-u').textContent=s.avgT?Math.round((1-Math.min(s.cv,1))*100)+'%':'—';
+  $('r-c').textContent=Math.round(s.center*100)+'%'; $('r-g').textContent=GLAZES[gIdx].n;
+  $('result').classList.add('show');
+  if(REC.best==null||s.total>REC.best) REC.best=s.total; updRec();
+}
+function updateFire(dt){
+  FIRE.t+=dt; const k=clamp((FIRE.t-0.4)/2.0,0,1), e=k*k*(3-2*k);
+  clayMat.color.copy(FIRE.from).lerp(FIRE.to,e);
+  clayMat.roughness=FIRE.r0+(0.16-FIRE.r0)*e; clayMat.clearcoat=0.9*e;
+  if(FIRE.t>2.6&&S.state==='firing'){ S.state='fired'; $('kiln').style.opacity=0; $('kilnTxt').style.opacity=0; showResult(); }
+}
+
+function newClay(){
+  ['failModal','glazeModal'].forEach(id=>$(id).classList.remove('show')); $('result').classList.remove('show');
+  $('kiln').style.opacity=0; $('kilnTxt').style.opacity=0;
+  if(S.state==='failed'||S.state==='failing'||S.state==='fired') REC.tries++;
+  resetClay(); tilt.position.set(0,0,0); tilt.rotation.set(0,0,0); tilt.scale.set(1,1,1);
+  clayMat.clearcoat=0; clayMat.roughness=0.5; S.speed=0; if(!S.running) toggleSpin();
+  buildGeo(); updRec();
+}
+$('btnReset').onclick=newClay; $('btnRetry').onclick=newClay; $('btnAgain').onclick=newClay;
+
+// ===== HUD =====
+const sec=$('sec'), sg=sec.getContext('2d');
+function drawSection(){
+  const w=sec.width,h=sec.height; sg.clearRect(0,0,w,h);
+  const span=Math.max(S.maxR,0.75)*1.18, sc=Math.min(w/(2*span),(h-30)/(Math.max(S.H,0.7)*1.15));
+  const cx=w/2, by=h-16, d=dy(), r=S.r, ri=S.ri, fi=S.floorIdx;
+  sg.strokeStyle='rgba(34,26,20,.35)'; sg.lineWidth=2; sg.beginPath(); sg.moveTo(cx-1.15*sc,by); sg.lineTo(cx+1.15*sc,by); sg.stroke();
+  sg.setLineDash([4,5]); sg.strokeStyle='rgba(34,26,20,.2)'; sg.lineWidth=1; sg.beginPath(); sg.moveTo(cx,by); sg.lineTo(cx,12); sg.stroke(); sg.setLineDash([]);
+  for(const side of [-1,1]){
+    sg.beginPath(); sg.moveTo(cx,by);
+    for(let i=0;i<N;i++) sg.lineTo(cx+side*r[i]*sc,by-i*d*sc);
+    if(fi>=0){ for(let i=N-1;i>=fi;i--) sg.lineTo(cx+side*ri[i]*sc,by-i*d*sc); sg.lineTo(cx,by-fi*d*sc); }
+    else sg.lineTo(cx,by-S.H*sc);
+    sg.closePath(); sg.fillStyle=S.state==='fired'?'#'+clayMat.color.getHexString():'#a8714f'; sg.fill();
+    if(fi>=0){ sg.lineWidth=3; sg.strokeStyle='#b3261e';
+      for(let i=fi+1;i<N;i++){ if(r[i]-ri[i]<0.04){ sg.beginPath(); sg.moveTo(cx+side*r[i-1]*sc,by-(i-1)*d*sc); sg.lineTo(cx+side*r[i]*sc,by-i*d*sc); sg.stroke(); } } }
+  }
+  if(P.hit&&P.in&&S.state==='throw'){ sg.fillStyle=TOOLS[S.tool].c; sg.beginPath(); sg.arc(cx+P.fx*sc,by-P.fy*sc,5,0,6.283); sg.fill(); }
+  $('sec-lbl').textContent=fi>=0?'open':'closed';
+}
+function meter(id,val,txt,cls){ const b=$('b-'+id); b.style.width=(clamp(val,0,1)*100).toFixed(1)+'%'; b.className=cls||''; $('v-'+id).textContent=txt; }
+function updHUD(){
+  const wob=clamp(S.wobble,0,1); meter('wob',wob,Math.round(wob*100)+'%',wob>0.65?'bad':wob>0.35?'warn':'ok');
+  const mo=clamp(S.moist,0,1); meter('moi',mo,Math.round(mo*100)+'%',(mo<0.12||mo>0.92)?'bad':(mo<0.25||mo>0.8)?'warn':'ok');
+  const st=clamp(S.stress,0,1); meter('str',st,Math.round(st*100)+'%',st>0.75?'bad':st>0.5?'warn':'ok');
+  if(S.floorIdx>=0){ const t=S.minT; meter('thk',clamp(t/0.12,0,1),(t*150).toFixed(1)+' mm',t<0.033?'bad':t<0.045?'warn':'ok'); }
+  else meter('thk',1,'—','');
+  $('rpm').textContent=Math.round(S.speed*240)+' rpm';
+  $('st-h').textContent=(S.H*15).toFixed(1)+' cm'; $('st-d').textContent=(S.maxR*30).toFixed(1)+' cm';
+  $('st-w').textContent=(S.V0*3375*1.8/1000).toFixed(2)+' kg';
+  $('st-f').textContent=S.floorIdx>=0?(S.floorIdx*dy()*150).toFixed(0)+' mm':'—';
+}
+const hint=$('hint');
+function setHint(t,cls){ if(hint.textContent!==t) hint.textContent=t; hint.className='ui paper'+(cls?' '+cls:''); }
+function updHint(){
+  if(S.state==='glaze'){ setHint('Pick a glaze'); return; }
+  if(S.state==='firing'){ setHint('Firing in the kiln…'); return; }
+  if(S.state==='fired'){ setHint('Done! Press R to throw another'); return; }
+  if(S.state!=='throw'){ setHint('Failed…','bad'); return; }
+  const fi=S.floorIdx, floorY=fi>=0?fi*dy():1;
+  if(!S.running||S.speed<0.06) return setHint('The wheel is stopped — press Space to spin it','warn');
+  if(fi>=0&&S.minT<0.033) return setHint('⚠ Walls are too thin — about to tear','bad');
+  if(S.stress>0.72) return setHint(S.fling>S.struct*0.6?'⚠ Too fast — slow the wheel down (↓)':'⚠ The form is straining — stop widening','bad');
+  if(S.wobble>0.62) return setHint('⚠ Heavy wobble — press down from the top with [1] to re-center','bad');
+  if(fi>=0&&floorY<0.06) return setHint('⚠ Floor is thin — any deeper and you\'ll punch through','warn');
+  if(S.moist<0.22) return setHint('Clay is drying out — hold W for water','warn');
+  if(S.moist>0.85) return setHint('Too much water — the clay may turn to mush','warn');
+  if(fi<0&&S.wobble>0.15) return setHint('① With [1 Press / Pull], drag down on top of the clay to center it');
+  if(fi<0) return setHint('② [3 Open] — press slowly down from the top center to open the clay');
+  if(S.H<0.75&&S.maxR<0.72) return setHint('③ Widen with [4 Inner hand], then drag [1] upward to pull up the walls');
+  setHint('④ Refine it, then [Fire it] when you\'re happy (F)');
+}
+
+// ===== loop =====
+const camPos=new THREE.Vector3(0,1.8,4.2), camLook=new THREE.Vector3(0,0.35,0), tmpV=new THREE.Vector3();
+function resize(){ const w=innerWidth,h=innerHeight; renderer.setSize(w,h,false); camera.aspect=w/h; camera.updateProjectionMatrix(); }
+addEventListener('resize',resize); resize();
+let last=performance.now(), turnA=0, hudTick=0;
+function frame(now){
+  const dt=Math.min(0.05,(now-last)/1000); last=now;
+  const throwing=S.state==='throw';
+  const target=(throwing&&S.running)?S.speedT:0;
+  S.speed+=(target-S.speed)*Math.min(1,dt*(throwing?2.5:0.9));
+  S.angle+=S.speed*14*dt; head.rotation.y=S.angle;
+
+  // camera
+  const aspectK=Math.max(1,1.25/camera.aspect);
+  const ty=clamp(S.H*0.42,0.22,1.25), dist=(3.4+Math.max(0,S.H-0.8)*1.35+Math.max(0,S.maxR-0.85)*1.6)*aspectK;
+  if(throwing||S.state==='glaze'){ tmpV.set(0,ty+dist*0.36,dist); camPos.lerp(tmpV,Math.min(1,dt*2)); tmpV.set(0,ty,0); camLook.lerp(tmpV,Math.min(1,dt*2)); }
+  camera.position.copy(camPos); camera.lookAt(camLook);
+
+  // pointer → world
+  P.hit=false;
+  if(P.in){
+    ndc.set(P.x/innerWidth*2-1,-(P.y/innerHeight)*2+1); ray.setFromCamera(ndc,camera);
+    if(ray.ray.intersectPlane(plane,hitP)){ P.hit=true; P.fx=hitP.x; P.fy=hitP.y; }
+  }
+  cur.style.opacity=(P.in&&throwing)?1:0; cur.style.transform=`translate(${P.x}px,${P.y}px)`; cur.classList.toggle('down',P.down);
+  canvas.style.cursor=throwing?'none':'default';
+
+  if(throwing){
+    let touching=false;
+    if(P.down&&P.hit){
+      const dyW=P.prevFy==null?0:P.fy-P.prevFy;
+      touching=applyTool(dt,P.fx,P.fy,dyW);
+      if(touching&&P.prevFx!=null&&(S.tool===2||S.tool===4)){ const hs=Math.abs(P.fx-P.prevFx)/dt; if(hs>2.2) S.wobble+=(hs-2.2)*0.03*dt; }
+      P.prevFy=P.fy; P.prevFx=P.fx;
+    } else { P.prevFy=null; P.prevFx=null; }
+    if(watering) S.moist+=0.3*dt;
+    S.moist-=(0.009+(touching?0.028:0))*dt*(S.speed>0.05?1:0.5);
+    if(!touching) S.moist=Math.max(S.moist,0.031);
+    S.wobble-=0.012*dt;
+    const tall=S.H/(2*Math.max(S.r[0],0.05)); if(tall>2.3) S.wobble+=(tall-2.3)*0.05*dt*S.speed;
+    S.wobble=Math.max(0,S.wobble); S.moist=clamp(S.moist,0,1.2);
+    renorm(); enforce(); computeStress(); buildGeo();
+    if(S.moist>=1) fail('wet');
+    else if(S.moist<=0.03&&touching) fail('dry');
+    else if(S.wobble>=1) fail('wobble');
+    else if(S.floorIdx>=0&&S.minT<0.022) fail('tear');
+    else if(S.floorIdx>=0&&S.floorIdx*dy()<0.025) fail('floor');
+    else if(S.stress>=1) fail(S.fling>S.struct*0.6?'fling':'slump');
+  }
+
+  // clay visual
+  if(S.state==='fired'||S.state==='firing'){ turnA+=dt*0.45; spin.rotation.y=FIRE.turn+turnA; tilt.position.x*=0.9; tilt.position.z*=0.9; tilt.rotation.z*=0.9; }
+  else if(!(S.state!=='throw'&&F.mode==='fly'&&S.state!=='glaze')){
+    spin.rotation.y=S.angle; turnA=0;
+    const A=clamp(S.wobble,0,1.2)*0.045*Math.min(1,S.speed*3);
+    tilt.position.x=A; tilt.rotation.z=-A*0.6;
+  }
+  if(S.state==='failing'||S.state==='failed') updateFail(dt);
+  if(S.state==='firing') updateFire(dt);
+
+  // moisture look
+  if(S.state==='throw'||S.state==='glaze'||S.state==='failing'||S.state==='failed'){
+    const k=clamp((0.85-S.moist)/0.75,0,1);
+    clayMat.color.setRGB(0.56+0.22*k,0.36+0.25*k,0.25+0.22*k);
+    clayMat.roughness=S.moist>0.8?0.28:0.36+0.52*k;
+  }
+
+  // finger
+  const showF=throwing&&P.hit&&P.in;
+  finger.visible=fingerRing.visible=showF;
+  if(showF){ finger.position.set(P.fx,P.fy,0.0); fingerRing.position.copy(finger.position); fingerRing.lookAt(camera.position); finger.scale.setScalar(P.down?1.3:1); }
+
+  // drops
+  if(watering&&throwing){ for(const dr of drops){ if(!dr.alive&&Math.random()<dt*14){ dr.alive=true; dr.m.visible=true; dr.v=0; dr.m.position.set((Math.random()-0.5)*0.4,S.H+0.9+Math.random()*0.3,(Math.random()-0.5)*0.4); break; } } }
+  for(const dr of drops){ if(!dr.alive) continue; dr.v-=7*dt; dr.m.position.y+=dr.v*dt; if(dr.m.position.y<S.H*0.6){ dr.alive=false; dr.m.visible=false; } }
+
+  if(flashT>0){ flashT-=dt; if(flashT<=0) $('flash').style.opacity=0; }
+  if(++hudTick%2===0){ updHUD(); drawSection(); updHint(); }
+  renderer.render(scene,camera);
+  requestAnimationFrame(frame);
+}
+setTool(1); resetClay(); buildGeo(); updRec();
+requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
