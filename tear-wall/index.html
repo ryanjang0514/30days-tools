@@ -1,0 +1,696 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<script>/* standalone shim: stands in for claude.ai-only APIs so downloads work on any host */
+(function(){if(window.claude)return;var dl={save:function(o){return new Promise(function(res){var d=o.data,b=d instanceof Blob?d:new Blob([d],{type:o.mimeType||o.type||'application/octet-stream'}),a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=o.filename||'download';document.body.appendChild(a);a.click();setTimeout(function(){URL.revokeObjectURL(a.href);a.remove()},1500);res({ok:true})})}};
+window.claude={use:function(n){return n==='downloads'?Promise.resolve(dl):Promise.reject(Object.assign(new Error('Not available outside claude.ai'),{code:'unavailable'}))}};})();</script>
+
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tear Wall</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #2a2a28; }
+  canvas { display: block; touch-action: none; }
+  #ui {
+    position: fixed; left: 16px; bottom: 16px; display: flex; gap: 6px; flex-wrap: wrap;
+    font: 500 12px/1 ui-monospace, "SF Mono", Menlo, Consolas, monospace; z-index: 5;
+  }
+  #ui button, #ui label {
+    appearance: none; border: 0; cursor: pointer; padding: 9px 12px; border-radius: 999px;
+    background: #f2efe7; color: #111; font: inherit; letter-spacing: .02em;
+    box-shadow: 0 1px 0 rgba(0,0,0,.4);
+  }
+  #ui button:hover, #ui label:hover { background: #fff; }
+  #ui button.main { background: #e8432a; color: #fff; font-weight: 700; }
+  #ui button.main:hover { background: #ff5a3c; }
+  #ui button.off { background: #555; color: #ddd; }
+  #ui input { display: none; }
+  #hint {
+    position: fixed; left: 16px; top: 14px; z-index: 5; pointer-events: none;
+    font: 500 11px/1.6 ui-monospace, "SF Mono", Menlo, Consolas, monospace; color: #f2efe7;
+    text-shadow: 0 1px 2px rgba(0,0,0,.8); transition: opacity .6s;
+  }
+  #hint b { font-weight: 700; letter-spacing: .08em; }
+  #count { position: fixed; right: 16px; bottom: 20px; z-index: 5; pointer-events: none;
+    font: 500 11px ui-monospace, Menlo, monospace; color: #f2efe7; text-shadow: 0 1px 2px #000; }
+  #drop {
+    position: fixed; inset: 0; z-index: 10; display: none; align-items: center; justify-content: center;
+    background: rgba(20,20,18,.55); color: #fff; font: 700 15px ui-monospace, Menlo, monospace;
+    outline: 2px dashed rgba(255,255,255,.7); outline-offset: -18px; pointer-events: none;
+  }
+  #toast { position: fixed; left: 50%; top: 18px; transform: translateX(-50%); z-index: 11;
+    background: #111; color: #fff; padding: 9px 14px; border-radius: 6px; display: none;
+    font: 500 12px ui-monospace, Menlo, monospace; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="hint"><b>TEAR WALL</b><br>Grab a poster edge and drag to peel · let go and the whole thing comes off<br>Paste Poster (Space) layers a new one on top · drop or paste images onto the window</div>
+<div id="ui">
+  <label>+ Images<input id="file" type="file" accept="image/*" multiple></label>
+  <button id="paste" class="main">＋ Paste Poster ␣</button>
+  <button id="auto">Auto-paste ON</button>
+  <button id="save">Save PNG</button>
+  <button id="reset">Reset</button>
+</div>
+
+<div id="drop">Drop images to paste them on the wall</div>
+<div id="toast"></div>
+<script>
+(() => {
+'use strict';
+const cvs = document.getElementById('c');
+const ctx = cvs.getContext('2d');
+const S = Math.min(window.devicePixelRatio || 1, 1.5);
+let DPR = Math.min(window.devicePixelRatio || 1, 2);
+let W = 0, H = 0;
+const rand = (a, b) => a + Math.random() * (b - a);
+const now = () => performance.now();
+
+/* ---------- noise ---------- */
+function hash(i, s) { const x = Math.sin(i * 127.1 + s * 311.7 + i * s * 0.0137) * 43758.5453; return x - Math.floor(x); }
+function vnoise(u, s, sc) {
+  const x = u / sc, i = Math.floor(x), f = x - i, t = f * f * (3 - 2 * f);
+  return (hash(i, s) * (1 - t) + hash(i + 1, s) * t) * 2 - 1;
+}
+
+/* ---------- textures ---------- */
+function mk(w, h) { const c = document.createElement('canvas'); c.width = Math.max(1, Math.ceil(w)); c.height = Math.max(1, Math.ceil(h)); return c; }
+const paperCanvas = (() => {
+  const c = mk(256, 256), g = c.getContext('2d'), id = g.createImageData(256, 256);
+  for (let i = 0; i < id.data.length; i += 4) {
+    const v = 238 + (Math.random() - 0.5) * 14;
+    id.data[i] = v; id.data[i + 1] = v - 2; id.data[i + 2] = v - 7; id.data[i + 3] = 255;
+  }
+  g.putImageData(id, 0, 0);
+  for (let i = 0; i < 140; i++) {
+    g.strokeStyle = Math.random() < 0.6 ? 'rgba(255,255,255,0.35)' : 'rgba(110,95,70,0.07)';
+    g.lineWidth = rand(0.3, 1);
+    g.beginPath(); let x = rand(0, 256), y = rand(0, 256); g.moveTo(x, y);
+    for (let k = 0; k < 4; k++) { x += rand(-9, 9); y += rand(-9, 9); g.lineTo(x, y); }
+    g.stroke();
+  }
+  return c;
+})();
+const grainCanvas = (() => {
+  const c = mk(200, 200), g = c.getContext('2d'), id = g.createImageData(200, 200);
+  for (let i = 0; i < id.data.length; i += 4) { const v = Math.random() * 255; id.data[i] = id.data[i + 1] = id.data[i + 2] = v; id.data[i + 3] = 255; }
+  g.putImageData(id, 0, 0); return c;
+})();
+function paperPat(g) { if (!g.__pp) g.__pp = g.createPattern(paperCanvas, 'repeat'); return g.__pp; }
+
+let bgCanvas, baseCanvas, grainPat;
+function makeBg() {
+  const c = mk(W * DPR, H * DPR), g = c.getContext('2d');
+  g.fillStyle = '#2c2c2a'; g.fillRect(0, 0, c.width, c.height);
+  for (let i = 0; i < 70; i++) {
+    const x = rand(0, c.width), y = rand(0, c.height), r = rand(40, 260) * DPR;
+    const gr = g.createRadialGradient(x, y, 0, x, y, r);
+    const l = Math.random() < 0.5 ? '255,255,255' : '0,0,0';
+    gr.addColorStop(0, `rgba(${l},${rand(0.015, 0.05)})`); gr.addColorStop(1, `rgba(${l},0)`);
+    g.fillStyle = gr; g.fillRect(x - r, y - r, r * 2, r * 2);
+  }
+  g.globalAlpha = 0.07; g.globalCompositeOperation = 'overlay';
+  g.fillStyle = g.createPattern(grainCanvas, 'repeat'); g.fillRect(0, 0, c.width, c.height);
+  return c;
+}
+
+/* ---------- poster ---------- */
+let posters = [];         // stack, last = top (the one you can tear)
+const topP = () => posters[posters.length - 1] || null;
+const PASTE_MS = 820;
+const flying = [];
+let pendingPaste = 0;
+let autoPaste = true;
+
+function toWall(L, lx, ly) {
+  const x = lx - L.w / 2, y = ly - L.h / 2, cs = Math.cos(L.rot), sn = Math.sin(L.rot);
+  return { x: L.x + x * cs - y * sn, y: L.y + x * sn + y * cs };
+}
+function toLocal(L, wx, wy) {
+  const dx = wx - L.x, dy = wy - L.y, cs = Math.cos(-L.rot), sn = Math.sin(-L.rot);
+  return { x: dx * cs - dy * sn + L.w / 2, y: dx * sn + dy * cs + L.h / 2 };
+}
+function layerT(g, L) { g.translate(L.x, L.y); g.rotate(L.rot); g.translate(-L.w / 2, -L.h / 2); }
+function shadow(g, blur, ox, oy, a) { g.shadowColor = `rgba(0,0,0,${a})`; g.shadowBlur = blur * DPR; g.shadowOffsetX = ox * DPR; g.shadowOffsetY = oy * DPR; }
+
+const FONT = '"Helvetica Neue", "Arial Black", Arial, sans-serif';
+function stretchText(g, str, x, y, w, size, color) {
+  g.save(); g.font = `900 ${size}px ${FONT}`; g.textBaseline = 'alphabetic';
+  const m = g.measureText(str).width || 1;
+  g.translate(x, y); g.scale(w / m, 1); g.fillStyle = color; g.fillText(str, 0, 0); g.restore();
+}
+function smallText(g, str, x, y, size, color) { g.save(); g.font = `700 ${size}px ${FONT}`; g.fillStyle = color; g.fillText(str, x, y); g.restore(); }
+const designs = [
+  (g, w, h) => { g.fillStyle = '#f1ead8'; g.fillRect(0, 0, w, h);
+    const p = w * 0.07, lh = (h - p * 2) / 4;
+    ['OUT', 'LATE?', 'SO ARE', 'WE.'].forEach((s, i) => stretchText(g, s, p, p + lh * (i + 1) - lh * 0.08, w - p * 2, lh * 0.95, i < 2 ? '#111' : '#c8202f')); },
+  (g, w, h) => { g.fillStyle = '#1f4fbf'; g.fillRect(0, 0, w, h);
+    const p = w * 0.05, lh = (h - p * 2) / 3;
+    ['DREAM', 'OF', 'MORE'].forEach((s, i) => stretchText(g, s, p, p + lh * (i + 1) - lh * 0.06, w - p * 2, lh * 0.98, '#f0702a')); },
+  (g, w, h) => { g.fillStyle = '#8fc3c4'; g.fillRect(0, 0, w, h);
+    g.strokeStyle = '#141414'; g.lineWidth = w * 0.13;
+    g.beginPath(); g.ellipse(w * 0.55, h * 0.42, w * 0.5, h * 0.36, -0.2, 0, Math.PI * 2); g.stroke();
+    smallText(g, 'AFTER HOURS', w * 0.07, h * 0.9, w * 0.07, '#141414'); smallText(g, '11.08 — BROOKLYN', w * 0.07, h * 0.95, w * 0.045, '#141414'); },
+  (g, w, h) => { const n = 9;
+    for (let i = 0; i < n; i++) { g.fillStyle = i % 2 ? '#f1ead8' : '#7a1d2b'; g.fillRect(w / n * i, 0, w / n + 1, h); }
+    g.fillStyle = '#f1ead8'; g.fillRect(w * 0.1, h * 0.58, w * 0.8, h * 0.3);
+    stretchText(g, 'NEW YORK', w * 0.14, h * 0.71, w * 0.72, h * 0.11, '#7a1d2b'); stretchText(g, 'SEOUL', w * 0.14, h * 0.84, w * 0.72, h * 0.11, '#111'); },
+  (g, w, h) => { g.fillStyle = '#121212'; g.fillRect(0, 0, w, h);
+    const cols = ['#f0702a', '#f3b6c8', '#58b947', '#f1ead8'], n = 5, r = w / n / 2;
+    for (let y = 0; y < Math.ceil(h / (r * 2)); y++) for (let x = 0; x < n; x++) { g.fillStyle = cols[(x * 3 + y) % 4]; g.beginPath(); g.arc(r + x * r * 2, h * 0.16 + r + y * r * 2, r * 0.8, 0, Math.PI * 2); g.fill(); }
+    stretchText(g, 'PASTE TEAR REPEAT', w * 0.06, h * 0.11, w * 0.88, h * 0.07, '#f1ead8'); },
+  (g, w, h) => { g.fillStyle = '#f3b6c8'; g.fillRect(0, 0, w, h);
+    stretchText(g, '08', w * 0.04, h * 0.7, w * 0.92, h * 0.62, '#4b2a8c');
+    g.fillStyle = '#4b2a8c'; for (let i = 0; i < 6; i++) g.fillRect(w * 0.06, h * (0.78 + i * 0.03), w * rand(0.3, 0.85), h * 0.008); },
+  (g, w, h) => { g.fillStyle = '#58b947'; g.fillRect(0, 0, w, h); g.fillStyle = '#111'; g.fillRect(0, h * 0.62, w, h * 0.38);
+    stretchText(g, 'LOUD', w * 0.05, h * 0.58, w * 0.9, h * 0.5, '#111'); stretchText(g, 'QUIET', w * 0.05, h * 0.93, w * 0.9, h * 0.27, '#58b947'); },
+];
+const SERIF = 'Georgia, "Times New Roman", serif', MONO = '"Courier New", ui-monospace, monospace';
+function txt(g, str, x, y, font, color, align, spacing) {
+  g.save(); g.font = font; g.fillStyle = color; g.textAlign = align || 'left';
+  if (spacing) { try { g.letterSpacing = spacing + 'px'; } catch (e) {} }
+  g.fillText(str, x, y); g.restore();
+}
+function fitFont(g, str, w, weight, family) {
+  g.save(); g.font = `${weight} 100px ${family}`; const m = g.measureText(str).width || 1; g.restore();
+  return 100 * w / m;
+}
+designs.push(
+  (g, w, h) => { // swiss grid
+    g.fillStyle = '#f4f2ec'; g.fillRect(0, 0, w, h);
+    g.fillStyle = '#e8432a'; g.beginPath(); g.arc(w * 0.68, h * 0.36, w * 0.42, 0, Math.PI * 2); g.fill();
+    g.strokeStyle = 'rgba(0,0,0,0.5)'; g.lineWidth = 0.6;
+    for (let i = 1; i < 6; i++) { g.beginPath(); g.moveTo(w * i / 6, 0); g.lineTo(w * i / 6, h); g.stroke(); }
+    const fs = fitFont(g, 'form', w * 0.86, 700, FONT);
+    txt(g, 'form', w * 0.06, h * 0.86, `700 ${fs}px ${FONT}`, '#111');
+    txt(g, 'Grid Systems', w * 0.06, h * 0.93, `700 ${w * 0.035}px ${FONT}`, '#111');
+    txt(g, 'Lecture 04 — Thursday 7pm', w * 0.06, h * 0.96, `400 ${w * 0.03}px ${FONT}`, '#111');
+    txt(g, '1/6', w * 0.94, h * 0.05, `400 ${w * 0.03}px ${FONT}`, '#111', 'right');
+  },
+  (g, w, h) => { // halftone gig poster
+    g.fillStyle = '#f6d02f'; g.fillRect(0, 0, w, h);
+    const step = w / 26;
+    g.fillStyle = '#111';
+    for (let y = 0; y < h * 0.7; y += step) for (let x = 0; x < w; x += step) {
+      const d = Math.hypot(x - w * 0.5, y - h * 0.3) / (w * 0.6), r = step * 0.5 * Math.max(0, 1 - d);
+      if (r > 0.3) { g.beginPath(); g.arc(x + step / 2, y + step / 2, r, 0, Math.PI * 2); g.fill(); }
+    }
+    stretchText(g, 'THE STATIC', w * 0.05, h * 0.83, w * 0.9, h * 0.13, '#111');
+    txt(g, 'LIVE · 11.21 · DOORS 8PM', w * 0.5, h * 0.92, `700 ${w * 0.045}px ${FONT}`, '#111', 'center', 2);
+  },
+  (g, w, h) => { // soft gradient
+    g.fillStyle = '#ffb38a'; g.fillRect(0, 0, w, h);
+    [['#ff5fa2', 0.2, 0.25], ['#7b5cff', 0.85, 0.4], ['#ffd36b', 0.4, 0.85], ['#ff7a3c', 0.9, 0.95]].forEach(([c, x, y]) => {
+      const gr = g.createRadialGradient(w * x, h * y, 0, w * x, h * y, w * 0.75);
+      gr.addColorStop(0, c); gr.addColorStop(1, c + '00'); g.fillStyle = gr; g.fillRect(0, 0, w, h);
+    });
+    txt(g, 'Soft', w * 0.08, h * 0.5, `italic 400 ${w * 0.3}px ${SERIF}`, '#fff');
+    txt(g, 'Hours', w * 0.08, h * 0.66, `italic 400 ${w * 0.3}px ${SERIF}`, '#fff');
+    txt(g, 'an ambient evening — free entry', w * 0.08, h * 0.93, `400 ${w * 0.035}px ${SERIF}`, '#fff');
+  },
+  (g, w, h) => { // vertical neon
+    g.fillStyle = '#0d0d0d'; g.fillRect(0, 0, w, h);
+    g.save(); g.translate(w * 0.82, h * 0.97); g.rotate(-Math.PI / 2);
+    stretchText(g, 'NIGHTSHIFT', 0, 0, h * 0.94, w * 0.62, '#c6ff3d'); g.restore();
+    txt(g, '24/7', w * 0.06, h * 0.08, `900 ${w * 0.09}px ${FONT}`, '#c6ff3d');
+    ['WAREHOUSE', 'SESSIONS', 'VOL. 3'].forEach((s, i) => txt(g, s, w * 0.06, h * (0.86 + i * 0.04), `700 ${w * 0.035}px ${MONO}`, '#fff'));
+  },
+  (g, w, h) => { // checkerboard
+    const n = 6, c = w / n;
+    for (let y = 0; y * c < h; y++) for (let x = 0; x < n; x++) { g.fillStyle = (x + y) % 2 ? '#d7263d' : '#f4ead5'; g.fillRect(x * c, y * c, c + 1, c + 1); }
+    g.fillStyle = '#111'; g.beginPath(); g.arc(w / 2, h / 2, w * 0.36, 0, Math.PI * 2); g.fill();
+    txt(g, 'OPEN', w / 2, h / 2 - w * 0.02, `900 ${w * 0.16}px ${FONT}`, '#f4ead5', 'center');
+    txt(g, 'DOOR', w / 2, h / 2 + w * 0.14, `900 ${w * 0.16}px ${FONT}`, '#f4ead5', 'center');
+  },
+  (g, w, h) => { // lineup
+    g.fillStyle = '#efe6d2'; g.fillRect(0, 0, w, h);
+    g.fillStyle = '#1b3a8f'; g.fillRect(0, 0, w, h * 0.16);
+    stretchText(g, 'FRIDAY', w * 0.06, h * 0.13, w * 0.88, h * 0.11, '#efe6d2');
+    const acts = ['MOTH PARADE', 'Glass Pigeons', 'TINY HOURS', 'the late bloomers', 'NO SIGNAL', 'Paper Cuts', 'DJ RERUN', 'Marigold Static'];
+    let y = h * 0.25;
+    acts.forEach((a, i) => { const sz = w * (0.1 - i * 0.008); txt(g, a, w / 2, y, `${i % 2 ? 700 : 900} ${sz}px ${FONT}`, i % 3 === 0 ? '#c8202f' : '#111', 'center'); y += sz * 1.35; });
+    txt(g, 'ALL AGES · $10 · 9PM', w / 2, h * 0.95, `700 ${w * 0.04}px ${MONO}`, '#111', 'center');
+  },
+  (g, w, h) => { // sunburst
+    g.fillStyle = '#f6eadf'; g.fillRect(0, 0, w, h);
+    const cx = w / 2, cy = h * 0.45, R = Math.hypot(w, h);
+    for (let i = 0; i < 36; i += 2) { g.fillStyle = '#f26b21'; g.beginPath(); g.moveTo(cx, cy);
+      g.arc(cx, cy, R, i / 36 * Math.PI * 2, (i + 1) / 36 * Math.PI * 2); g.closePath(); g.fill(); }
+    g.fillStyle = '#111'; g.beginPath();
+    for (let i = 0; i < 32; i++) { const r = i % 2 ? w * 0.25 : w * 0.36, a = i / 32 * Math.PI * 2; g.lineTo(cx + Math.cos(a) * r, cy + Math.sin(a) * r); }
+    g.fill();
+    txt(g, 'BIG', cx, cy - w * 0.01, `900 ${w * 0.13}px ${FONT}`, '#f6eadf', 'center');
+    txt(g, 'NOISE', cx, cy + w * 0.11, `900 ${w * 0.11}px ${FONT}`, '#f6eadf', 'center');
+    g.fillStyle = '#111'; g.fillRect(0, h * 0.86, w, h * 0.14);
+    txt(g, 'SATURDAY MATINEE', w / 2, h * 0.945, `900 ${w * 0.06}px ${FONT}`, '#f6eadf', 'center', 1);
+  },
+  (g, w, h) => { // riso overlap
+    g.fillStyle = '#f3ede0'; g.fillRect(0, 0, w, h);
+    g.globalCompositeOperation = 'multiply';
+    [['#ff48b0', 0.38, 0.33], ['#0078bf', 0.62, 0.33], ['#ffe800', 0.5, 0.55]].forEach(([c, x, y]) => { g.fillStyle = c; g.beginPath(); g.arc(w * x, h * y, w * 0.3, 0, Math.PI * 2); g.fill(); });
+    g.globalCompositeOperation = 'source-over';
+    txt(g, 'RISO CLUB', w * 0.07, h * 0.86, `900 ${w * 0.12}px ${FONT}`, '#0078bf');
+    txt(g, 'print night — bring paper', w * 0.07, h * 0.92, `400 ${w * 0.04}px ${MONO}`, '#ff48b0');
+  },
+  (g, w, h) => { // brutalist
+    g.fillStyle = '#c9c9c4'; g.fillRect(0, 0, w, h);
+    g.fillStyle = '#111'; g.fillRect(0, h * 0.06, w, h * 0.03); g.fillRect(w * 0.06, h * 0.12, w * 0.12, h * 0.5);
+    txt(g, 'ERROR', w * 0.24, h * 0.3, `900 ${w * 0.17}px ${MONO}`, '#111');
+    txt(g, '404', w * 0.24, h * 0.5, `900 ${w * 0.22}px ${MONO}`, '#ff2e00');
+    const lines = ['> page not found', '> poster not found', '> wall not found', '> try again later_'];
+    lines.forEach((l, i) => txt(g, l, w * 0.06, h * (0.72 + i * 0.05), `400 ${w * 0.045}px ${MONO}`, '#111'));
+  },
+  (g, w, h) => { // waves
+    g.fillStyle = '#0f4c5c'; g.fillRect(0, 0, w, h);
+    g.strokeStyle = '#7fd3c7'; g.lineWidth = w * 0.018;
+    for (let k = 0; k < 22; k++) { const y0 = h * 0.05 + k * h * 0.032; g.beginPath();
+      for (let x = 0; x <= w; x += 4) g.lineTo(x, y0 + Math.sin(x / w * Math.PI * 4 + k * 0.5) * h * 0.015); g.stroke(); }
+    stretchText(g, 'SURF', w * 0.06, h * 0.95, w * 0.88, h * 0.24, '#ffcf56');
+  },
+  (g, w, h) => { // editorial serif
+    g.fillStyle = '#f7f3ea'; g.fillRect(0, 0, w, h);
+    g.fillStyle = '#111'; g.fillRect(w * 0.06, h * 0.07, w * 0.88, 1.2); g.fillRect(w * 0.06, h * 0.9, w * 0.88, 1.2);
+    txt(g, 'No. 12', w * 0.06, h * 0.055, `400 ${w * 0.035}px ${SERIF}`, '#111');
+    txt(g, 'Autumn', w * 0.94, h * 0.055, `italic 400 ${w * 0.035}px ${SERIF}`, '#111', 'right');
+    txt(g, 'Ode', w * 0.5, h * 0.62, `italic 400 ${w * 0.55}px ${SERIF}`, '#8b1e1e', 'center');
+    txt(g, 'to the things we pass every day', w * 0.5, h * 0.72, `400 ${w * 0.045}px ${SERIF}`, '#111', 'center');
+    txt(g, 'a reading series', w * 0.5, h * 0.95, `italic 400 ${w * 0.04}px ${SERIF}`, '#111', 'center');
+  },
+  (g, w, h) => { // arrow
+    g.fillStyle = '#2442d6'; g.fillRect(0, 0, w, h);
+    g.fillStyle = '#fff'; g.beginPath();
+    g.moveTo(w * 0.1, h * 0.36); g.lineTo(w * 0.55, h * 0.36); g.lineTo(w * 0.55, h * 0.22); g.lineTo(w * 0.92, h * 0.45);
+    g.lineTo(w * 0.55, h * 0.68); g.lineTo(w * 0.55, h * 0.54); g.lineTo(w * 0.1, h * 0.54); g.closePath(); g.fill();
+    stretchText(g, 'THIS WAY', w * 0.06, h * 0.9, w * 0.88, h * 0.13, '#fff');
+  },
+  (g, w, h) => { // nested squares
+    const cols = ['#e9b44c', '#d1495b', '#00798c', '#30638e', '#003d5b'];
+    cols.forEach((c, i) => { const s = w * (1 - i * 0.17), x = (w - s) / 2, y = h * 0.42 - s / 2 + i * w * 0.03; g.fillStyle = c; g.fillRect(x, i ? y : 0, s, i ? s : h); });
+    txt(g, 'HOMAGE', w / 2, h * 0.88, `900 ${w * 0.12}px ${FONT}`, '#003d5b', 'center', 3);
+    txt(g, 'colour studies 1–5', w / 2, h * 0.94, `400 ${w * 0.035}px ${MONO}`, '#003d5b', 'center');
+  },
+  (g, w, h) => { // landscape
+    const sky = g.createLinearGradient(0, 0, 0, h * 0.7); sky.addColorStop(0, '#2b1055'); sky.addColorStop(1, '#ff8a5b');
+    g.fillStyle = sky; g.fillRect(0, 0, w, h);
+    g.fillStyle = '#ffd56b'; g.beginPath(); g.arc(w * 0.5, h * 0.55, w * 0.2, 0, Math.PI * 2); g.fill();
+    [['#5b2a6e', 0.55], ['#3a1a4f', 0.65], ['#1c0d2e', 0.75]].forEach(([c, b], k) => {
+      g.fillStyle = c; g.beginPath(); g.moveTo(0, h);
+      for (let x = 0; x <= w; x += 8) g.lineTo(x, h * b + Math.sin(x / w * 7 + k * 2) * h * 0.04 + Math.sin(x / w * 17 + k) * h * 0.015);
+      g.lineTo(w, h); g.fill(); });
+    txt(g, 'ESCAPE', w / 2, h * 0.16, `900 ${w * 0.17}px ${FONT}`, '#ffd56b', 'center', 4);
+    txt(g, 'weekend trains north', w / 2, h * 0.93, `400 ${w * 0.04}px ${MONO}`, '#ffd56b', 'center');
+  },
+  (g, w, h) => { // caution stripes
+    g.fillStyle = '#ffd400'; g.fillRect(0, 0, w, h);
+    g.save(); g.beginPath(); g.rect(0, 0, w, h * 0.14); g.rect(0, h * 0.86, w, h * 0.14); g.clip();
+    g.fillStyle = '#111'; for (let x = -h; x < w + h; x += w * 0.16) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x + w * 0.08, 0); g.lineTo(x + w * 0.08 - h, h); g.lineTo(x - h, h); g.fill(); }
+    g.restore();
+    stretchText(g, 'DO NOT', w * 0.07, h * 0.42, w * 0.86, h * 0.2, '#111');
+    stretchText(g, 'TEAR', w * 0.07, h * 0.72, w * 0.86, h * 0.28, '#111');
+  },
+  (g, w, h) => { // sticker / free show
+    g.fillStyle = '#7ed0f0'; g.fillRect(0, 0, w, h);
+    g.fillStyle = '#ff3d7f'; g.beginPath();
+    for (let i = 0; i < 40; i++) { const r = i % 2 ? w * 0.3 : w * 0.38, a = i / 40 * Math.PI * 2 + 0.1; g.lineTo(w * 0.52 + Math.cos(a) * r, h * 0.4 + Math.sin(a) * r); }
+    g.fill();
+    txt(g, 'FREE', w * 0.52, h * 0.4, `900 ${w * 0.16}px ${FONT}`, '#fff', 'center');
+    txt(g, 'SHOW', w * 0.52, h * 0.4 + w * 0.15, `900 ${w * 0.12}px ${FONT}`, '#fff', 'center');
+    stretchText(g, 'ROOFTOP', w * 0.06, h * 0.9, w * 0.88, h * 0.12, '#14213d');
+  },
+);
+const recent = []; let lastDesign = -1, userImgs = [], userIdx = 0;
+function nextSource() {
+  let d; do { d = Math.floor(Math.random() * designs.length); } while (recent.includes(d));
+  recent.push(d); if (recent.length > 6) recent.shift();
+  lastDesign = d; return { design: d };
+}
+function makePoster(src) {
+  let ar = 0.72;
+  if (src.img) ar = (src.img.naturalWidth || src.img.width) / (src.img.naturalHeight || src.img.height);
+  let h = (H - 120) * 0.92, w = h * ar;
+  if (w > W * 0.8) { w = W * 0.8; h = w / ar; }
+  const c = mk(w * S, h * S), g = c.getContext('2d');
+  g.setTransform(S, 0, 0, S, 0, 0);
+  if (src.img) g.drawImage(src.img, 0, 0, w, h); else designs[src.design](g, w, h);
+  g.globalCompositeOperation = 'multiply'; g.globalAlpha = 0.55; g.fillStyle = paperPat(g); g.fillRect(0, 0, w, h);
+  g.globalCompositeOperation = 'source-over';
+  for (let i = 0; i < 8; i++) {
+    const x0 = rand(0, w), gr = g.createLinearGradient(x0 - 6, 0, x0 + 6, 0), l = Math.random() < 0.5 ? '255,255,255' : '0,0,0';
+    gr.addColorStop(0, `rgba(${l},0)`); gr.addColorStop(0.5, `rgba(${l},${rand(0.04, 0.1)})`); gr.addColorStop(1, `rgba(${l},0)`);
+    g.globalAlpha = 1; g.save(); g.translate(x0, h / 2); g.rotate(rand(-0.25, 0.25)); g.translate(-x0, -h / 2);
+    g.fillStyle = gr; g.fillRect(x0 - 6, -h * 0.2, 12, h * 1.4); g.restore();
+  }
+  g.globalAlpha = 1;
+  return { c, g, w, h, x: W / 2 + rand(-14, 14), y: (H - 56) / 2 + rand(-10, 10), rot: rand(-0.014, 0.014), born: now(), torn: false };
+}
+function paste(src) {
+  posters.push(makePoster(src || nextSource())); pendingPaste = 0;
+  while (posters.length > 10) {          // keep memory bounded: oldest poster melts into the wall
+    const L = posters.shift(), g = baseCanvas.getContext('2d');
+    g.save(); g.setTransform(DPR, 0, 0, DPR, 0, 0); layerT(g, L); shadow(g, 3, 0.4, 1.2, 0.5); g.drawImage(L.c, 0, 0, L.w, L.h); g.restore();
+  }
+}
+function drawPoster(g, L, t) {
+  g.save(); g.setTransform(DPR, 0, 0, DPR, 0, 0); layerT(g, L);
+  const age = t - L.born;
+  if (age < PASTE_MS) {                    // brushed on from the top down
+    const k = age / PASTE_MS, e = k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2, y = L.h * e;
+    g.save(); g.beginPath(); g.rect(-20, -20, L.w + 40, y + 20); g.clip();
+    shadow(g, 3, 0.4, 1.2, 0.5); g.drawImage(L.c, 0, 0, L.w, L.h); g.restore();
+    // the unpasted part hangs slightly off the wall
+    g.save(); g.beginPath(); g.rect(-20, y, L.w + 40, L.h - y + 40); g.clip();
+    g.translate(0, y); g.transform(1, 0, 0, 0.93, 0, 0); g.translate(0, -y);
+    shadow(g, 14, 2, 8, 0.4); g.globalAlpha = 0.97; g.drawImage(L.c, 0, 0, L.w, L.h); g.restore();
+    const gr = g.createLinearGradient(0, y - 40, 0, y + 6);
+    gr.addColorStop(0, 'rgba(255,255,255,0)'); gr.addColorStop(0.8, 'rgba(255,255,255,0.28)'); gr.addColorStop(1, 'rgba(0,0,0,0.25)');
+    g.fillStyle = gr; g.fillRect(0, Math.max(0, y - 40), L.w, Math.min(46, y + 6));
+  } else {
+    shadow(g, 3, 0.4, 1.2, 0.5); g.drawImage(L.c, 0, 0, L.w, L.h);
+    if (age < PASTE_MS + 1600) {            // wet glue drying
+      g.shadowColor = 'transparent'; g.globalAlpha = 0.16 * (1 - (age - PASTE_MS) / 1600);
+      g.globalCompositeOperation = 'multiply'; g.fillStyle = '#5a5040'; g.fillRect(0, 0, L.w, L.h);
+    }
+  }
+  g.restore();
+}
+
+/* ---------- remnants: the bits that stay glued ---------- */
+function poly(pts) { return pts; }
+function remnants(P, n) {
+  const w = P.w, h = P.h, sz = Math.min(w, h), out = [];
+  const edges = [
+    { o: (s, d) => ({ x: s, y: d }), len: w },           // top
+    { o: (s, d) => ({ x: s, y: h - d }), len: w },       // bottom
+    { o: (s, d) => ({ x: d, y: s }), len: h },           // left
+    { o: (s, d) => ({ x: w - d, y: s }), len: h },       // right
+  ];
+  // strips along edges
+  edges.forEach(E => {
+    const cnt = Math.floor(rand(1, 4.6));
+    for (let k = 0; k < cnt; k++) {
+      const L = E.len * rand(0.06, 0.42), s0 = rand(-L * 0.3, E.len - L * 0.7), dm = rand(4, sz * 0.075), sd = Math.random() * 999;
+      const pts = [];
+      for (let s = s0; s <= s0 + L; s += 3) pts.push(E.o(s, -4));
+      for (let s = s0 + L; s >= s0; s -= 3) {
+        const t = (s - s0) / L, k2 = Math.round(s / 3);
+        let d = dm * Math.pow(Math.sin(Math.PI * t), 0.45) * (1 + 0.5 * vnoise(s, sd, 14)) + (hash(k2, sd) - 0.5) * 3;
+        if (hash(k2, sd + 2) > 0.93) d += rand(10, sz * 0.18) * Math.sin(Math.PI * t);   // occasional sliver
+        pts.push(E.o(s, Math.max(0, d)));
+      }
+      out.push({ pts, print: Math.random() < 0.45 });
+    }
+  });
+  // corners
+  [[0, 0, 1, 1], [w, 0, -1, 1], [0, h, 1, -1], [w, h, -1, -1]].forEach(([cx, cy, sx, sy]) => {
+    if (Math.random() > 0.75) return;
+    const a = sz * rand(0.03, 0.17), b = sz * rand(0.03, 0.17), sd = Math.random() * 999, pts = [];
+    pts.push({ x: cx - sx * 4, y: cy - sy * 4 }, { x: cx + sx * a, y: cy - sy * 4 });
+    const N = Math.max(6, Math.round(Math.hypot(a, b) / 3));
+    for (let i = 0; i <= N; i++) {
+      const t = i / N, j = vnoise(i, sd, 4) * sz * 0.012 + (hash(i, sd) - 0.5) * 3;
+      pts.push({ x: cx + sx * (a * (1 - t) + j), y: cy + sy * (b * t + j) });
+    }
+    pts.push({ x: cx - sx * 4, y: cy + sy * b });
+    out.push({ pts, print: Math.random() < 0.5 });
+  });
+  // slivers + glue spots, elongated along the peel direction
+  const blob = (c, ax, len, wid, taper) => {
+    const px = { x: -ax.y, y: ax.x }, pts = [], N = 30, sd = Math.random() * 999;
+    for (let j = 0; j < N; j++) {
+      const ph = j / N * Math.PI * 2, r = 0.75 + 0.5 * hash(j, sd);
+      const lu = Math.cos(ph) * len, tp = taper ? Math.max(0.05, 1 - (Math.cos(ph) + 1) / 2) : 1;
+      const lv = Math.sin(ph) * wid * r * tp;
+      pts.push({ x: c.x + ax.x * lu + px.x * lv, y: c.y + ax.y * lu + px.y * lv });
+    }
+    return pts;
+  };
+  const sl = Math.floor(rand(1, 4.5));
+  for (let i = 0; i < sl; i++) {
+    const E = edges[Math.floor(Math.random() * 4)], s = rand(0.1, 0.9) * E.len, len = sz * rand(0.08, 0.32);
+    const e0 = E.o(s, 0), e1 = E.o(s, 1), inward = { x: e1.x - e0.x, y: e1.y - e0.y };
+    const tw = rand(-0.3, 0.3), ax = { x: inward.x * Math.cos(tw) - inward.y * Math.sin(tw), y: inward.x * Math.sin(tw) + inward.y * Math.cos(tw) };
+    out.push({ pts: blob({ x: e0.x + ax.x * (len - 4), y: e0.y + ax.y * (len - 4) }, ax, len, rand(3, sz * 0.04), true), print: Math.random() < 0.4 });
+  }
+  const isl = Math.floor(rand(4, 11));
+  for (let i = 0; i < isl; i++) {
+    const tw = rand(-0.25, 0.25), ax = { x: n.x * Math.cos(tw) - n.y * Math.sin(tw), y: n.x * Math.sin(tw) + n.y * Math.cos(tw) };
+    out.push({ pts: blob({ x: rand(0.05, 0.95) * w, y: rand(0.05, 0.95) * h }, ax, rand(4, sz * 0.08), rand(2, sz * 0.025), false), print: Math.random() < 0.5 });
+  }
+  const big = Math.floor(rand(0, 2.4));
+  for (let i = 0; i < big; i++) {
+    const c = { x: rand(0.15, 0.85) * w, y: rand(0.15, 0.85) * h }, R = sz * rand(0.04, 0.12), sd = Math.random() * 999, pts = [];
+    for (let j = 0; j < 60; j++) {
+      const ph = j / 60 * Math.PI * 2, r = R * (1 + 0.45 * vnoise(j, sd, 6) + (hash(j, sd) - 0.5) * 0.25);
+      const st = 1 + 0.8 * Math.abs(Math.cos(ph));                     // stretched along the peel direction
+      const lx = Math.cos(ph) * r * st, ly = Math.sin(ph) * r * 0.6;
+      pts.push({ x: c.x + n.x * lx - n.y * ly, y: c.y + n.y * lx + n.x * ly });
+    }
+    out.push({ pts, print: Math.random() < 0.55 });
+  }
+  return out;
+}
+function tracePath(g, pts) { g.beginPath(); g.moveTo(pts[0].x, pts[0].y); for (let i = 1; i < pts.length; i++) g.lineTo(pts[i].x, pts[i].y); g.closePath(); }
+function renderRemnants(P, rems) {
+  const c = mk(P.c.width, P.c.height), g = c.getContext('2d');
+  g.setTransform(S, 0, 0, S, 0, 0);
+  for (const r of rems) {
+    g.save(); tracePath(g, r.pts); g.clip();
+    if (r.print) {
+      g.drawImage(P.c, 0, 0, P.w, P.h);
+      g.strokeStyle = paperPat(g); g.lineWidth = rand(3, 9); tracePath(g, r.pts); g.stroke();   // white torn rim
+    } else {
+      g.fillStyle = paperPat(g); g.fillRect(0, 0, P.w, P.h);
+      g.globalAlpha = 0.16; g.drawImage(P.c, 0, 0, P.w, P.h); g.globalAlpha = 1;
+    }
+    g.strokeStyle = 'rgba(30,20,10,0.3)'; g.lineWidth = 0.8; tracePath(g, r.pts); g.stroke();
+    g.restore();
+  }
+  return c;
+}
+
+/* ---------- peel geometry ---------- */
+let drag = null;
+function geom(dr) {
+  const dx = dr.P.x - dr.P0.x, dy = dr.P.y - dr.P0.y, dl = Math.hypot(dx, dy);
+  const n = dr.fixedN || (dl > 1 ? { x: dx / dl, y: dy / dl } : dr.n0);
+  const M = { x: dr.P0.x + dx / 2, y: dr.P0.y + dy / 2 };
+  const L = dr.L, s = q => (q.x - M.x) * n.x + (q.y - M.y) * n.y;
+  const detached = [{ x: 0, y: 0 }, { x: L.w, y: 0 }, { x: 0, y: L.h }, { x: L.w, y: L.h }].every(q => s(q) < 0);
+  return { n, M, dl, detached };
+}
+function halfPlane(g, M, n, side) {          // side -1: lifted (P0 side), +1: still glued
+  const T = { x: -n.y, y: n.x }, B = 1e4;
+  g.beginPath();
+  g.moveTo(M.x + T.x * B, M.y + T.y * B); g.lineTo(M.x - T.x * B, M.y - T.y * B);
+  g.lineTo(M.x - T.x * B + side * n.x * B, M.y - T.y * B + side * n.y * B);
+  g.lineTo(M.x + T.x * B + side * n.x * B, M.y + T.y * B + side * n.y * B); g.closePath();
+}
+let fcA, fcB;
+function flapCanvas(dr, G, keep) {
+  const L = dr.L;
+  if (!fcA || fcA.width !== L.c.width || fcA.height !== L.c.height) { fcA = mk(L.c.width, L.c.height); fcB = mk(L.c.width, L.c.height); }
+  const a = keep ? mk(L.c.width, L.c.height) : fcA, b = keep ? mk(L.c.width, L.c.height) : fcB;
+  const ag = a.getContext('2d'), bg = b.getContext('2d');
+  ag.setTransform(1, 0, 0, 1, 0, 0); ag.globalCompositeOperation = 'source-over'; ag.clearRect(0, 0, a.width, a.height);
+  ag.drawImage(L.c, 0, 0);
+  ag.setTransform(S, 0, 0, S, 0, 0);
+  ag.globalCompositeOperation = 'destination-out'; ag.fillStyle = '#000';
+  for (const r of dr.rems) { tracePath(ag, r.pts); ag.fill(); }
+  ag.globalCompositeOperation = 'destination-in'; halfPlane(ag, G.M, G.n, -1); ag.fill();
+  ag.globalCompositeOperation = 'source-over';
+  // back side of the paper
+  bg.setTransform(1, 0, 0, 1, 0, 0); bg.globalCompositeOperation = 'source-over'; bg.clearRect(0, 0, b.width, b.height);
+  bg.drawImage(a, 0, 0);
+  bg.globalCompositeOperation = 'source-in'; bg.fillStyle = paperPat(bg); bg.fillRect(0, 0, b.width, b.height);
+  bg.globalCompositeOperation = 'source-atop'; bg.globalAlpha = 0.1; bg.drawImage(a, 0, 0); bg.globalAlpha = 1;
+  bg.setTransform(S, 0, 0, S, 0, 0);
+  const Lg = Math.max(90, G.dl * 0.8);
+  const gr = bg.createLinearGradient(G.M.x, G.M.y, G.M.x - G.n.x * Lg, G.M.y - G.n.y * Lg);
+  gr.addColorStop(0, 'rgba(0,0,0,0.34)'); gr.addColorStop(0.05, 'rgba(0,0,0,0.1)');
+  gr.addColorStop(0.14, 'rgba(255,255,255,0.22)'); gr.addColorStop(0.4, 'rgba(0,0,0,0)'); gr.addColorStop(1, 'rgba(0,0,0,0.1)');
+  bg.fillStyle = gr; bg.fillRect(0, 0, L.w, L.h);
+  bg.setTransform(1, 0, 0, 1, 0, 0); bg.globalCompositeOperation = 'source-over';
+  return b;
+}
+function reflectT(g, M, n) {
+  const d = 2 * (M.x * n.x + M.y * n.y);
+  g.transform(1 - 2 * n.x * n.x, -2 * n.x * n.y, -2 * n.x * n.y, 1 - 2 * n.y * n.y, d * n.x, d * n.y);
+}
+
+/* ---------- input ---------- */
+function overPoster(x, y) {
+  const P = topP(); if (!P || now() - P.born < PASTE_MS) return false;
+  const p = toLocal(P, x, y); return p.x >= 0 && p.y >= 0 && p.x <= P.w && p.y <= P.h;
+}
+cvs.addEventListener('pointerdown', e => {
+  if (e.button !== 0 || drag || !overPoster(e.clientX, e.clientY)) return;
+  const P0 = toLocal(topP(), e.clientX, e.clientY);
+  drag = { L: topP(), P0, P: { ...P0 }, rems: null, remC: null, hist: [{ x: e.clientX, y: e.clientY, t: now() }], finishing: false };
+  cvs.setPointerCapture(e.pointerId); cvs.style.cursor = 'grabbing';
+  document.getElementById('hint').style.opacity = 0.25;
+});
+cvs.addEventListener('pointermove', e => {
+  if (!drag) { cvs.style.cursor = overPoster(e.clientX, e.clientY) ? 'grab' : 'default'; return; }
+  if (drag.finishing) return;
+  drag.P = toLocal(drag.L, e.clientX, e.clientY);
+  drag.hist.push({ x: e.clientX, y: e.clientY, t: now() }); if (drag.hist.length > 8) drag.hist.shift();
+  if (!drag.rems) {
+    const dx = drag.P.x - drag.P0.x, dy = drag.P.y - drag.P0.y, dl = Math.hypot(dx, dy);
+    if (dl > 6) {
+      drag.n0 = { x: dx / dl, y: dy / dl };
+      drag.rems = remnants(drag.L, drag.n0); drag.remC = renderRemnants(drag.L, drag.rems);
+      drag.L.torn = true;
+    }
+  }
+});
+function release() {
+  if (!drag || drag.finishing) return;
+  if (!drag.rems) { drag = null; return; }
+  // let go → the whole poster keeps peeling and comes off
+  const G = geom(drag);
+  drag.fixedN = G.n; drag.speed = Math.max(700, G.dl * 2.5); drag.finishing = true;
+  cvs.style.cursor = 'default';
+}
+cvs.addEventListener('pointerup', release);
+cvs.addEventListener('pointercancel', release);
+
+function detach(G) {
+  const dr = drag, L = dr.L;
+  const fc = flapCanvas(dr, G, true);
+  const h = dr.hist, a = h[0], b = h[h.length - 1], dt = Math.max(16, b.t - a.t) / 1000;
+  let vx = (b.x - a.x) / dt, vy = (b.y - a.y) / dt;
+  const wn = { x: G.n.x * Math.cos(L.rot) - G.n.y * Math.sin(L.rot), y: G.n.x * Math.sin(L.rot) + G.n.y * Math.cos(L.rot) };
+  vx = vx * 0.3 + wn.x * 700; vy = vy * 0.3 + wn.y * 700 - 120;
+  const c = { x: L.w / 2, y: L.h / 2 }, d = 2 * ((c.x - G.M.x) * G.n.x + (c.y - G.M.y) * G.n.y);
+  const pivot = toWall(L, c.x - d * G.n.x, c.y - d * G.n.y);
+  flying.push({ c: fc, L: { x: L.x, y: L.y, w: L.w, h: L.h, rot: L.rot }, M: G.M, n: G.n, pivot, ox: 0, oy: 0, vx, vy, ang: 0, va: rand(-1.6, 1.6), t0: now() });
+  // remnants become part of the wall
+  const g = baseCanvas.getContext('2d');
+  g.save(); g.setTransform(DPR, 0, 0, DPR, 0, 0); layerT(g, L); shadow(g, 2, 0.3, 0.8, 0.45);
+  g.drawImage(dr.remC, 0, 0, L.w, L.h); g.restore();
+  posters.pop();
+  const below = topP();
+  if (below) {                              // bits stay stuck on top of the poster underneath
+    const bg2 = below.g; bg2.save(); bg2.setTransform(S, 0, 0, S, 0, 0);
+    bg2.translate(below.w / 2, below.h / 2); bg2.rotate(-below.rot); bg2.translate(-below.x, -below.y);
+    layerT(bg2, L); bg2.globalCompositeOperation = 'source-atop';
+    bg2.shadowColor = 'rgba(0,0,0,0.45)'; bg2.shadowBlur = 2 * S; bg2.shadowOffsetY = 0.8 * S;
+    bg2.drawImage(dr.remC, 0, 0, L.w, L.h); bg2.restore();
+  }
+  drag = null;
+  if (autoPaste && !posters.length) pendingPaste = now() + 650;
+}
+
+/* ---------- render ---------- */
+let last = now();
+function frame() {
+  const t = now(), dt = Math.min(0.05, (t - last) / 1000); last = t;
+  if (pendingPaste && t >= pendingPaste && !posters.length) paste();
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.drawImage(bgCanvas, 0, 0); ctx.drawImage(baseCanvas, 0, 0);
+
+  if (drag && drag.finishing) {
+    drag.speed *= 1 + 3 * dt;
+    drag.P = { x: drag.P.x + drag.fixedN.x * drag.speed * dt, y: drag.P.y + drag.fixedN.y * drag.speed * dt };
+  }
+  let G = drag && drag.rems ? geom(drag) : null;
+  if (G && G.detached) { detach(G); G = null; }
+
+  for (let i = 0; i < posters.length - 1; i++) drawPoster(ctx, posters[i], t);
+  const L = topP();
+  if (L && !G) drawPoster(ctx, L, t);
+  if (L && G) {
+    ctx.save(); ctx.setTransform(DPR, 0, 0, DPR, 0, 0); layerT(ctx, L);
+    {
+      shadow(ctx, 2, 0.3, 0.8, 0.45); ctx.drawImage(drag.remC, 0, 0, L.w, L.h);
+      ctx.shadowColor = 'transparent';
+      ctx.save(); halfPlane(ctx, G.M, G.n, 1); ctx.clip(); ctx.drawImage(L.c, 0, 0, L.w, L.h); ctx.restore();
+      const fc = flapCanvas(drag, G, false);
+      reflectT(ctx, G.M, G.n); shadow(ctx, 16, 4, 8, 0.45);
+      ctx.drawImage(fc, 0, 0, L.w, L.h);
+    }
+    ctx.restore();
+  }
+  for (let i = flying.length - 1; i >= 0; i--) {
+    const f = flying[i], age = (t - f.t0) / 1000;
+    f.vy += 1400 * dt; f.vx *= 0.99; f.ox += f.vx * dt; f.oy += f.vy * dt; f.ang += f.va * dt;
+    const alpha = Math.max(0, 1 - Math.max(0, age - 0.7) / 0.6), sc = 1 - Math.min(0.3, age * 0.25);
+    if (alpha <= 0) { flying.splice(i, 1); continue; }
+    ctx.save(); ctx.setTransform(DPR, 0, 0, DPR, 0, 0); ctx.globalAlpha = alpha;
+    ctx.translate(f.ox + f.pivot.x, f.oy + f.pivot.y); ctx.rotate(f.ang); ctx.scale(sc, sc); ctx.translate(-f.pivot.x, -f.pivot.y);
+    layerT(ctx, f.L); reflectT(ctx, f.M, f.n); shadow(ctx, 18, 5, 12, 0.4);
+    ctx.drawImage(f.c, 0, 0, f.L.w, f.L.h); ctx.restore();
+  }
+  ctx.save(); ctx.globalAlpha = 0.045; ctx.globalCompositeOperation = 'overlay';
+  ctx.fillStyle = grainPat; ctx.fillRect(0, 0, cvs.width, cvs.height); ctx.restore();
+  requestAnimationFrame(frame);
+}
+
+/* ---------- setup ---------- */
+function resize() {
+  W = window.innerWidth; H = window.innerHeight; DPR = Math.min(window.devicePixelRatio || 1, 2);
+  cvs.width = W * DPR; cvs.height = H * DPR; cvs.style.width = W + 'px'; cvs.style.height = H + 'px';
+  bgCanvas = makeBg();
+  const old = baseCanvas; baseCanvas = mk(W * DPR, H * DPR); if (old) baseCanvas.getContext('2d').drawImage(old, 0, 0);
+  grainPat = ctx.createPattern(grainCanvas, 'repeat');
+}
+let rt; window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(resize, 120); });
+function reset() { drag = null; posters = []; flying.length = 0; baseCanvas = mk(W * DPR, H * DPR); paste(); }
+function pasteKey() { if (!drag) paste(); }
+
+const toastEl = document.getElementById('toast');
+function toast(msg) { toastEl.textContent = msg; toastEl.style.display = 'block'; clearTimeout(toastEl._t); toastEl._t = setTimeout(() => toastEl.style.display = 'none', 3400); }
+function loadFiles(files) {
+  const list = [...files].filter(f => f.type.startsWith('image/') || /\.(heic|heif)$/i.test(f.name));
+  if (!list.length) return;
+  let failed = 0, done = 0; const added = [];
+  list.forEach(f => { const img = new Image(); img.onload = () => { added.push(img); fin(); }; img.onerror = () => { failed++; fin(); }; img.src = URL.createObjectURL(f); });
+  function fin() {
+    if (++done < list.length) return;
+    if (failed) toast(`Couldn't open ${failed} image(s). HEIC only works in Safari — try JPG or PNG.`);
+    if (!added.length) return;
+    // each added image is pasted once, right now, layered on top — never reused by auto-paste
+    added.forEach((img, i) => setTimeout(() => paste({ img }), i * 520));
+  }
+}
+document.getElementById('file').addEventListener('change', e => { loadFiles(e.target.files); e.target.value = ''; });
+const dropEl = document.getElementById('drop');
+window.addEventListener('dragover', e => { e.preventDefault(); dropEl.style.display = 'flex'; });
+window.addEventListener('dragleave', e => { if (!e.relatedTarget) dropEl.style.display = 'none'; });
+window.addEventListener('drop', e => { e.preventDefault(); dropEl.style.display = 'none'; loadFiles(e.dataTransfer.files); });
+window.addEventListener('paste', e => { const fs = [...(e.clipboardData?.files || [])]; if (fs.length) loadFiles(fs); });
+
+const autoBtn = document.getElementById('auto');
+function toggleAuto() { autoPaste = !autoPaste; autoBtn.textContent = `Auto-paste ${autoPaste ? 'ON' : 'OFF'}`; autoBtn.classList.toggle('off', !autoPaste); if (autoPaste && !posters.length) pendingPaste = now() + 200; }
+autoBtn.onclick = toggleAuto;
+document.getElementById('paste').onclick = pasteKey;
+document.getElementById('reset').onclick = reset;
+let dl = null;
+if (window.claude && window.claude.use) window.claude.use('downloads').then(d => { dl = d; }).catch(() => {});
+function save() {
+  const c = mk(cvs.width, cvs.height), g = c.getContext('2d');
+  g.drawImage(bgCanvas, 0, 0); g.drawImage(baseCanvas, 0, 0);
+  posters.forEach(L => drawPoster(g, L, now() + 1e6));
+  c.toBlob(async b => {
+    const filename = `tear-wall-${Date.now()}.png`;
+    if (dl) { try { await dl.save({ filename, data: b }); } catch (e) { if (e && e.code !== 'declined') toast("Couldn't save the image"); } return; }
+    const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = filename; document.body.appendChild(a); a.click(); a.remove();
+  });
+}
+document.getElementById('save').onclick = save;
+window.addEventListener('keydown', e => {
+  if (e.target.tagName === 'INPUT') return;
+  if (e.code === 'Space') { e.preventDefault(); pasteKey(); }
+  else if (e.key === 's' || e.key === 'S') save();
+  else if (e.key === 'r' || e.key === 'R') reset();
+  else if (e.key === 'a' || e.key === 'A') toggleAuto();
+});
+
+resize(); paste();
+window.__tw = { poster: topP, count: () => posters.length, designs };
+requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
