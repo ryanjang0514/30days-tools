@@ -1,0 +1,397 @@
+<!DOCTYPE html>
+<html lang="en"><head>
+<script>/* standalone shim: stands in for claude.ai-only APIs so downloads work on any host */
+(function(){if(window.claude)return;var dl={save:function(o){return new Promise(function(res){var d=o.data,b=d instanceof Blob?d:new Blob([d],{type:o.mimeType||o.type||'application/octet-stream'}),a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=o.filename||'download';document.body.appendChild(a);a.click();setTimeout(function(){URL.revokeObjectURL(a.href);a.remove()},1500);res({ok:true})})}};
+window.claude={use:function(n){return n==='downloads'?Promise.resolve(dl):Promise.reject(Object.assign(new Error('Not available outside claude.ai'),{code:'unavailable'}))}};})();</script>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Draw It, Wire It</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Gaegu:wght@700&family=Figtree:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a playful sketchbook tool; quiet chrome so the drawing is the star
+   IDEA: a dot-grid sketch pad whose doodles get wired up like a breadboard
+   PICTURE: the canvas itself, full height; named drawings carry cobalt "wire" outlines
+   COLOUR+TYPE: white paper, black ink, cobalt wire; Gaegu hand lettering + Figtree
+   LAYOUT: thin top bar, canvas fills, wired parts listed at right (below on phones) */
+:root{color-scheme:light dark;--bg:light-dark(#fff,#111318);--ink:light-dark(#141414,#ecebe6);--mute:light-dark(#6b6b6b,#9a9aa2);--line:light-dark(#e4e4e4,#2a2c33);--dot:light-dark(#d6d6d6,#2e313a);--wire:light-dark(#2b44ff,#8593ff);--wire2:light-dark(#eef0ff,#1c2140);--panel:light-dark(#f6f6f4,#171920)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Figtree,system-ui,sans-serif;overflow:hidden;display:flex;flex-direction:column}
+button{font:inherit;color:inherit;background:none;border:1px solid var(--line);border-radius:10px;min-height:40px;padding:0 12px;cursor:pointer}
+button:focus-visible,textarea:focus-visible{outline:2px solid var(--wire);outline-offset:2px}
+.hand{font-family:Gaegu,cursive}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+
+<style>
+header{display:flex;flex-wrap:wrap;align-items:center;gap:10px 18px;padding:10px max(2vw,12px);border-bottom:1px solid var(--line)}
+h1{margin:0;font-size:30px;line-height:1.05;font-weight:700;letter-spacing:-.01em}
+h1 b{color:var(--wire);font-weight:700}
+.modes{display:flex;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:3px;gap:2px}
+.modes button{border:0;min-height:40px;padding:0 16px;border-radius:9px;color:var(--mute)}
+.modes button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.modes button span{font-size:13px;opacity:.6;margin-right:6px}
+#step{color:var(--mute);font-size:15px;flex:1 1 220px}
+.tools{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.sw{width:30px;min-height:30px;height:30px;padding:0;border-radius:50%;border:2px solid var(--bg);box-shadow:0 0 0 1px var(--line)}
+.sw[aria-pressed=true]{box-shadow:0 0 0 2px var(--ink)}
+.sz{width:40px;padding:0;display:grid;place-items:center}
+.sz i{display:block;border-radius:50%;background:var(--ink)}
+.sz[aria-pressed=true],#eraser[aria-pressed=true]{background:var(--ink);color:var(--bg)}.sz[aria-pressed=true] i{background:var(--bg)}
+.sep{width:1px;height:26px;background:var(--line);margin:0 4px}
+body[data-mode=define] .tools{visibility:hidden}body[data-mode=play] .dr{visibility:hidden}
+</style>
+<header>
+  <h1 class="hand">Draw it, <b>wire</b> it</h1>
+  <div class="modes" role="group" aria-label="Mode">
+    <button data-m="draw" aria-pressed="true"><span>1</span>Draw</button>
+    <button data-m="define" aria-pressed="false"><span>2</span>Wire</button>
+    <button data-m="play" aria-pressed="false"><span>3</span>Play</button>
+  </div>
+  <div id="step">Draw anything — a button, a ball, a dial.</div>
+  <div class="tools">
+    <button class="sw" data-c="ink" style="background:var(--ink)" aria-label="Black" aria-pressed="true"></button>
+    <button class="sw" data-c="#e6261f" style="background:#e6261f" aria-label="Red" aria-pressed="false"></button>
+    <button class="sw" data-c="#2b44ff" style="background:#2b44ff" aria-label="Blue" aria-pressed="false"></button>
+    <button class="sw" data-c="#00a05a" style="background:#00a05a" aria-label="Green" aria-pressed="false"></button>
+    <button class="sw" data-c="#ffb400" style="background:#ffb400" aria-label="Yellow" aria-pressed="false"></button>
+    <span class="sep"></span>
+    <button class="sz" data-s="3" aria-label="Thin" aria-pressed="false"><i style="width:4px;height:4px"></i></button>
+    <button class="sz" data-s="5" aria-label="Medium" aria-pressed="true"><i style="width:7px;height:7px"></i></button>
+    <button class="sz" data-s="12" aria-label="Thick" aria-pressed="false"><i style="width:13px;height:13px"></i></button>
+    <span class="sep dr"></span>
+    <button id="eraser" class="dr" aria-pressed="false">Eraser</button>
+    <button id="undo" class="dr">Undo</button>
+    <button id="wipe" class="dr">Clear all</button>
+  </div>
+</header>
+
+<style>
+main{flex:1;display:grid;grid-template-columns:minmax(0,1fr) 300px;min-height:0}
+#stage{position:relative;overflow:hidden;background-color:var(--bg);background-image:radial-gradient(var(--dot) 1.2px,transparent 1.3px);background-size:22px 22px;transition:background-color .4s}
+#cv{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:crosshair}
+body[data-mode=define] #cv{cursor:cell}
+#cv path.s{fill:none;stroke-linecap:round;stroke-linejoin:round}
+#cv path.s.on{stroke:var(--wire)!important}
+#cv .hit{fill:transparent;pointer-events:all}
+body[data-mode=play] #cv .btn .hit{cursor:pointer}
+body[data-mode=play] #cv .btn:hover .hit{fill:var(--wire2);opacity:.7}
+#cv .fx{transform-box:fill-box;transform-origin:center}
+#cv .fx.pr{animation:pr .18s ease-out}#cv .fx.sh{animation:sh .4s}#cv .fx.fl{animation:fl .5s}
+@keyframes pr{50%{transform:scale(.92)}}
+@keyframes sh{20%,60%{transform:translateX(-7px)}40%,80%{transform:translateX(7px)}}
+@keyframes fl{30%{opacity:.25}}
+#cv .wt{font-family:Gaegu,cursive;font-weight:700;fill:var(--ink);text-anchor:middle;dominant-baseline:central;pointer-events:none}
+#cv .tag{fill:none;stroke:var(--wire);stroke-dasharray:5 4;stroke-width:1.5}
+#cv .tagt{font:700 16px Gaegu,cursive;fill:var(--wire)}
+#cv .lasso{fill:var(--wire2);fill-opacity:.5;stroke:var(--wire);stroke-width:1.5;stroke-dasharray:4 4}
+#hint[hidden]{display:none}#hint{position:absolute;inset:0;display:grid;place-items:center;pointer-events:none;text-align:center;color:var(--mute)}
+#hint p{margin:0;font-size:34px;line-height:1.15}#hint small{display:block;font:15px Figtree,sans-serif;margin-top:10px}
+#fxl{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+#fxl i{position:absolute;width:9px;height:14px;border-radius:2px}
+#toast{position:absolute;left:50%;top:16px;transform:translate(-50%,-30px);opacity:0;background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:12px;max-width:min(520px,90%);transition:.25s;pointer-events:none;font-size:15px}
+#toast.on{transform:translate(-50%,0);opacity:1}
+</style>
+<main>
+<div id="stage">
+  <svg id="cv" aria-label="Canvas"></svg>
+  <div id="hint"><div><p class="hand">Draw a button here</p><small>Then switch to Wire, circle it, and say what it does.</small></div></div>
+  <div id="fxl"></div>
+  <div id="toast" role="status"></div>
+
+<style>
+#dlg{position:absolute;left:50%;bottom:16px;transform:translateX(-50%);width:min(560px,calc(100% - 24px));background:var(--bg);border:1.5px solid var(--wire);border-radius:16px;padding:16px;box-shadow:0 12px 40px rgb(0 0 0/.15)}
+#dlg[hidden]{display:none}
+#dlg h2{margin:0 0 8px;font-size:26px;line-height:1.1}
+#dlg textarea{width:100%;min-height:76px;font:16px/1.45 Figtree,sans-serif;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px 12px;resize:vertical}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 12px}
+.chips button{min-height:32px;font-size:13px;border-radius:99px;padding:0 10px;color:var(--mute)}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.row .gap{flex:1}
+#go{background:var(--wire);color:#fff;border-color:var(--wire);padding:0 20px}
+#go:disabled{opacity:.6;cursor:wait}
+#mic[aria-pressed=true]{background:#e6261f;color:#fff;border-color:#e6261f}
+#unwire{color:#e6261f}
+#ai{font-size:13px;color:var(--mute)}
+</style>
+<div id="dlg" hidden>
+  <h2 class="hand" id="dlgT">What is this?</h2>
+  <textarea id="ta" placeholder="e.g. a button that turns the pen red"></textarea>
+  <div class="chips" id="chips">
+    <button>Turns the pen red</button><button>Erases everything I drew</button><button>An object called “ball”</button><button>Rolls the ball to the right</button><button>Counts up by 1 each tap</button><button>Plays do-re-mi</button>
+  </div>
+  <div class="row"><button id="mic" hidden aria-pressed="false">Speak</button><button id="unwire" hidden>Unwire</button><span class="gap"></span><button id="cancel">Cancel</button><button id="go">Make it work</button></div>
+</div>
+</div>
+
+<style>
+aside{border-left:1px solid var(--line);background:var(--panel);overflow:auto;padding:16px}
+aside h2{margin:0 0 4px;font-size:26px;line-height:1.1}
+aside .sub{margin:0 0 14px;color:var(--mute);font-size:14px}
+.it{background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:10px}
+.it h3{margin:0;font:700 22px/1.1 Gaegu,cursive;display:flex;gap:8px;align-items:baseline}
+.it h3 small{font:12px Figtree,sans-serif;color:var(--wire);border:1px solid var(--wire);border-radius:99px;padding:1px 7px}
+.it p{margin:6px 0 8px;font-size:14px;color:var(--mute)}
+.it pre{font-size:12px;background:var(--panel);padding:8px;border-radius:8px;white-space:pre-wrap;overflow-wrap:anywhere;margin:6px 0 0}
+.it summary{font-size:13px;color:var(--mute);cursor:pointer}
+.it .row button{min-height:34px;font-size:13px}
+.empty{color:var(--mute);font-size:14px;border:1px dashed var(--line);border-radius:12px;padding:14px}
+@media(max-width:760px){body{overflow:auto;height:auto}main{grid-template-columns:1fr}#stage{height:68vh}aside{border-left:0;border-top:1px solid var(--line)}h1{font-size:26px}}
+</style>
+<aside>
+  <h2 class="hand">Wired parts</h2>
+  <p class="sub">Each drawing you wired and what it does. To make a button move another drawing, wire and name that drawing first.</p>
+  <div id="list"></div>
+  <p id="ai">Checking for Claude…</p>
+</aside>
+</main>
+
+<script>
+{
+const $=s=>document.querySelector(s), NS='http://www.w3.org/2000/svg', KEY='drawwire-v1';
+const svg=$('#cv'), stage=$('#stage'), ta=$('#ta');
+let S={strokes:[],widgets:[]};
+try{const j=JSON.parse(localStorage.getItem(KEY)||'null');if(j&&Array.isArray(j.strokes))S=j}catch(e){}
+let mode='draw',tool='pen',pen={color:'ink',size:5},sel=new Set(),editing=null,live=null,lasso=null,erasing=false,uid=Date.now(),aiOff=false;
+let play={state:{},timers:new Set(),keys:[]};
+const nid=()=>(uid++).toString(36);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const col=c=>c==='ink'?'var(--ink)':c;
+const owner=sid=>S.widgets.find(w=>w.sids.includes(sid));
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify({strokes:S.strokes.filter(s=>!s.tmp),widgets:S.widgets.map(({id,name,desc,kind,sids,code,init})=>({id,name,desc,kind,sids,code,init}))}))}catch(e){}};
+const el=(t,a={})=>{const e=document.createElementNS(NS,t);for(const k in a)e.setAttribute(k,a[k]);return e};
+function pathD(p){if(p.length<2)return`M${p[0][0]} ${p[0][1]}l.01 0`;let d=`M${p[0][0]} ${p[0][1]}`;for(let i=1;i<p.length-1;i++){const mx=(p[i][0]+p[i+1][0])/2,my=(p[i][1]+p[i+1][1])/2;d+=`Q${p[i][0]} ${p[i][1]} ${mx.toFixed(1)} ${my.toFixed(1)}`}const l=p[p.length-1];return d+`L${l[0]} ${l[1]}`}
+function bbox(sids){let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;for(const s of S.strokes)if(sids.includes(s.id)){const h=s.w/2;for(const[x,y]of s.pts){x0=Math.min(x0,x-h);y0=Math.min(y0,y-h);x1=Math.max(x1,x+h);y1=Math.max(y1,y+h)}}if(x0>x1)return{x:0,y:0,w:0,h:0,cx:0,cy:0};return{x:x0,y:y0,w:x1-x0,h:y1-y0,cx:(x0+x1)/2,cy:(y0+y1)/2}}
+const freshRT=()=>({tx:0,ty:0,r:0,s:1,color:null,hidden:false,text:''});
+function strokeEl(s){const p=el('path',{d:pathD(s.pts),class:'s'+(sel.has(s.id)?' on':''),'stroke-width':s.w,'data-sid':s.id,'data-c':s.c});p.style.stroke=col(s.c);return p}
+
+function render(){
+  svg.textContent='';
+  const free=el('g');svg.append(free);
+  for(const s of S.strokes)if(!owner(s.id))free.append(strokeEl(s));
+  for(const w of S.widgets){
+    w.b=bbox(w.sids);w.rt=w.rt||freshRT();
+    const g=el('g',{'data-wid':w.id,class:w.code?'btn':''}),fx=el('g',{class:'fx'}),p=8;
+    fx.append(el('rect',{class:'hit',x:w.b.x-p,y:w.b.y-p,width:w.b.w+2*p,height:w.b.h+2*p,rx:10}));
+    for(const s of S.strokes)if(w.sids.includes(s.id))fx.append(strokeEl(s));
+    fx.append(el('text',{class:'wt',x:w.b.cx,y:w.b.cy}));
+    g.append(fx);svg.append(g);w.g=g;w.fx=fx;applyT(w);
+  }
+  const ui=el('g');svg.append(ui);
+  if(mode==='define')for(const w of S.widgets){
+    if(editing===w)continue;const b=w.b;
+    ui.append(el('rect',{class:'tag',x:b.x-8,y:b.y-8,width:b.w+16,height:b.h+16,rx:10}));
+    const t=el('text',{class:'tagt',x:b.x-6,y:b.y-14});t.textContent=w.name;ui.append(t);
+  }
+  const ss=editing?editing.sids:[...sel];
+  if(ss.length){const b=bbox(ss);ui.append(el('rect',{class:'tag',x:b.x-8,y:b.y-8,width:b.w+16,height:b.h+16,rx:10,style:'stroke-width:2.5'}))}
+  $('#hint').hidden=S.strokes.length>0;
+}
+function applyT(w){
+  if(!w.g)return;const{tx,ty,r,s,color,hidden,text}=w.rt,{cx,cy}=w.b;
+  w.g.setAttribute('transform',`translate(${tx} ${ty}) translate(${cx} ${cy}) rotate(${r}) scale(${s}) translate(${-cx} ${-cy})`);
+  w.g.style.display=hidden?'none':'';
+  for(const p of w.fx.querySelectorAll('path'))p.style.stroke=color||col(p.dataset.c);
+  const t=w.fx.querySelector('text');t.textContent=text;
+  const n=Math.max(1,[...String(text)].length);t.style.fontSize=Math.max(14,Math.min(w.b.h*.6,w.b.w/n*1.5,90))+'px';
+}
+
+/* ---------- runtime API the generated code talks to ---------- */
+function tw(w,k,to,ms=300){
+  w._tg=w._tg||{};w._an=w._an||{};w._tg[k]=to;
+  if(!ms){w.rt[k]=to;applyT(w);delete w._tg[k];return}
+  const fr=w.rt[k],t0=performance.now(),tok={};w._an[k]=tok;
+  const step=now=>{if(w._an[k]!==tok)return;const t=Math.min(1,(now-t0)/ms),e=1-(1-t)**3;w.rt[k]=fr+(to-fr)*e;applyT(w);if(t<1)requestAnimationFrame(step);else delete w._tg[k]};
+  requestAnimationFrame(step);
+}
+const tgt=(w,k)=>(w._tg&&k in w._tg)?w._tg[k]:w.rt[k];
+function anim(w,c){const f=w.fx;if(!f)return;f.classList.remove(c);f.getBoundingClientRect();f.classList.add(c)}
+function H(w){
+  if(!w)return DUMMY;if(w._h)return w._h;
+  const h={
+    get name(){return w.name},
+    move(dx=0,dy=0,ms=300){tw(w,'tx',tgt(w,'tx')+dx,ms);tw(w,'ty',tgt(w,'ty')+dy,ms);return h},
+    moveTo(x,y,ms=300){tw(w,'tx',x-w.b.cx,ms);tw(w,'ty',y-w.b.cy,ms);return h},
+    rotate(d=15,ms=300){tw(w,'r',tgt(w,'r')+d,ms);return h},
+    scale(f=1.2,ms=300){tw(w,'s',Math.max(.05,tgt(w,'s')*f),ms);return h},
+    spin(ms=600){tw(w,'r',tgt(w,'r')+360,ms);return h},
+    shake(){anim(w,'sh');return h},flash(){anim(w,'fl');return h},
+    color(c=null){w.rt.color=c==='black'?'var(--ink)':c;applyT(w);return h},
+    show(){w.rt.hidden=false;applyT(w);return h},hide(){w.rt.hidden=true;applyT(w);return h},
+    toggle(){w.rt.hidden=!w.rt.hidden;applyT(w);return h},visible(){return!w.rt.hidden},
+    text(t=''){w.rt.text=String(t);applyT(w);return h},getText(){return w.rt.text},
+    pos(){return{x:w.b.cx+w.rt.tx,y:w.b.cy+w.rt.ty}},size(){return{w:w.b.w*w.rt.s,h:w.b.h*w.rt.s}},
+    hits(o){if(!o||!o.pos)return false;const a=h.pos(),A=h.size(),b=o.pos(),B=o.size();return Math.abs(a.x-b.x)*2<A.w+B.w&&Math.abs(a.y-b.y)*2<A.h+B.h},
+    reset(){w._an={};w._tg={};w.rt=freshRT();applyT(w);return h}
+  };
+  return w._h=h;
+}
+const DUMMY=new Proxy({},{get:(t,k)=>k==='name'?'':k==='pos'?()=>({x:0,y:0}):k==='size'?()=>({w:0,h:0}):k==='getText'?()=>'':k==='then'?undefined:()=>DUMMY});
+let ac;
+function note(n){const m=/^([A-Ga-g])(#|b)?(\d)$/.exec(String(n));if(!m)return 0;const i={c:0,d:2,e:4,f:5,g:7,a:9,b:11}[m[1].toLowerCase()]+(m[2]==='#'?1:m[2]==='b'?-1:0);return 440*2**((i-9)/12+(+m[3]-4))}
+function snd(x='click',ms=160){try{ac=ac||new(window.AudioContext||window.webkitAudioContext)();if(ac.state==='suspended')ac.resume();
+  const seq=typeof x==='number'?[[x,ms]]:({click:[[900,40]],beep:[[660,150]],pop:[[420,60],[840,70]],win:[[523,110],[659,110],[784,110],[1047,260]],lose:[[392,170],[330,170],[262,320]]})[x]||[[note(x)||440,ms]];
+  let t=ac.currentTime;for(const[f,d]of seq){const o=ac.createOscillator(),g=ac.createGain();o.type='triangle';o.frequency.value=f;g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(.25,t+.01);g.gain.exponentialRampToValueAtTime(.0001,t+d/1000);o.connect(g).connect(ac.destination);o.start(t);o.stop(t+d/1000+.03);t+=d/1000}}catch(e){}}
+function confetti(x,y){const L=$('#fxl'),W=stage.clientWidth,Hh=stage.clientHeight;x=x??W/2;y=y??Hh/2;const cs=['#e6261f','#2b44ff','#00a05a','#ffb400','#ff5cc8'];
+  for(let i=0;i<46;i++){const p=document.createElement('i');p.style.left=x+'px';p.style.top=y+'px';p.style.background=cs[i%5];L.append(p);const a=Math.random()*Math.PI*2,v=120+Math.random()*260;
+    const an=p.animate([{transform:'translate(0,0) rotate(0)',opacity:1},{transform:`translate(${Math.cos(a)*v}px,${Math.sin(a)*v+160}px) rotate(${Math.random()*720}deg)`,opacity:0}],{duration:900+Math.random()*600,easing:'cubic-bezier(.2,.7,.4,1)'});an.onfinish=()=>p.remove()}}
+const findW=n=>{n=String(n).trim().toLowerCase();return S.widgets.find(w=>w.name.toLowerCase()===n)||S.widgets.find(w=>w.name.toLowerCase().includes(n)||n.includes(w.name.toLowerCase()))};
+const app={
+  get state(){return play.state},get width(){return svg.clientWidth},get height(){return svg.clientHeight},
+  get:n=>H(findW(n)),widgets:()=>S.widgets.map(H),
+  toast:m=>toast(String(m)),sound:snd,confetti,
+  bg:c=>{stage.style.backgroundColor=c||''},
+  after:(ms,fn)=>{const i=setTimeout(()=>{play.timers.delete(i);safe(fn)},ms);play.timers.add(i);return i},
+  every:(ms,fn)=>{const i=setInterval(()=>safe(fn),Math.max(16,ms));play.timers.add(i);return i},
+  stop:i=>{clearTimeout(i);clearInterval(i);play.timers.delete(i)},
+  onKey:(k,fn)=>{play.keys.push([k,fn])},
+  random:(a=0,b=100)=>Math.floor(a+Math.random()*(b-a+1)),
+  pen:({color,size}={})=>{if(color)pen.color=(color==='black'||color==='ink')?'ink':color;if(size)pen.size=Math.max(1,Math.min(40,+size));syncTools()},
+  clearDrawing:()=>{S.strokes=S.strokes.filter(s=>!s.tmp);render()},
+  undo:()=>{for(let i=S.strokes.length-1;i>=0;i--)if(S.strokes[i].tmp){S.strokes.splice(i,1);break}render()}
+};
+function safe(fn){try{fn()}catch(e){toast('Error: '+e.message)}}
+function fire(w){anim(w,'pr');try{w._fn=w._fn||new Function('app','self',w.code);w._fn(app,H(w))}catch(e){toast(`“${w.name}” error: ${e.message}`)}}
+function enterPlay(){play={state:{},timers:new Set(),keys:[]};for(const w of S.widgets){w._an={};w._tg={};w.rt=freshRT()}render();
+  for(const w of S.widgets)if(w.init)try{new Function('app','self',w.init)(app,H(w))}catch(e){toast(`“${w.name}” setup error: ${e.message}`)}}
+function exitPlay(){for(const i of play.timers){clearTimeout(i);clearInterval(i)}play.timers.clear();play.keys=[];S.strokes=S.strokes.filter(s=>!s.tmp);stage.style.backgroundColor='';for(const w of S.widgets){w._an={};w._tg={};w.rt=freshRT()}}
+addEventListener('keydown',e=>{if(mode!=='play'||e.target.closest('textarea,input'))return;for(const[k,fn]of play.keys)if(k===e.key||k.toLowerCase?.()===e.key.toLowerCase()){e.preventDefault();safe(fn)}});
+
+/* ---------- drawing, erasing, lasso ---------- */
+const P=e=>{const r=svg.getBoundingClientRect();return[Math.round((e.clientX-r.left)*10)/10,Math.round((e.clientY-r.top)*10)/10]};
+function inPoly(x,y,poly){let c=false;for(let i=0,j=poly.length-1;i<poly.length;j=i++){const[xi,yi]=poly[i],[xj,yj]=poly[j];if((yi>y)!==(yj>y)&&x<(xj-xi)*(y-yi)/(yj-yi)+xi)c=!c}return c}
+function eraseAt(e){for(const t of document.elementsFromPoint(e.clientX,e.clientY)){const sid=t.dataset&&t.dataset.sid;if(sid){removeStroke(sid);return}}}
+function removeStroke(sid){S.strokes=S.strokes.filter(s=>s.id!==sid);for(const w of S.widgets)w.sids=w.sids.filter(x=>x!==sid);S.widgets=S.widgets.filter(w=>w.sids.length);render();renderList();save()}
+svg.addEventListener('pointerdown',e=>{
+  if(e.button>0||!$('#dlg').hidden&&mode!=='define')return;
+  const p=P(e);
+  if(mode==='play'){const wg=e.target.closest('[data-wid]'),w=wg&&S.widgets.find(x=>x.id===wg.dataset.wid);if(w&&w.code){fire(w);return}}
+  if(mode==='define'){if(!$('#dlg').hidden)return;lasso={pts:[p],down:e.target,path:el('path',{class:'lasso'})};svg.append(lasso.path)}
+  else if(tool==='eraser'&&mode==='draw'){erasing=true;eraseAt(e)}
+  else{live={id:nid(),pts:[p],c:pen.color,w:pen.size,tmp:mode==='play'};live.el=strokeEl(live);svg.append(live.el);$('#hint').hidden=true}
+  svg.setPointerCapture(e.pointerId);
+});
+svg.addEventListener('pointermove',e=>{
+  if(live){const p=P(e),l=live.pts[live.pts.length-1];if(Math.hypot(p[0]-l[0],p[1]-l[1])<1.5)return;live.pts.push(p);live.el.setAttribute('d',pathD(live.pts))}
+  else if(lasso){lasso.pts.push(P(e));lasso.path.setAttribute('d','M'+lasso.pts.map(q=>q.join(' ')).join('L')+'Z')}
+  else if(erasing)eraseAt(e);
+});
+function up(){
+  if(live){const{el:_,...s}=live;S.strokes.push(s);live=null;render();if(!s.tmp)save()}
+  else if(lasso){const L=lasso;lasso=null;let span=0;for(const q of L.pts)span=Math.max(span,Math.hypot(q[0]-L.pts[0][0],q[1]-L.pts[0][1]));sel.clear();
+    if(span<8){const wg=L.down.closest&&L.down.closest('[data-wid]');if(wg){openDlg(S.widgets.find(w=>w.id===wg.dataset.wid));return}
+      const sid=L.down.dataset&&L.down.dataset.sid;if(sid&&!owner(sid))sel.add(sid)}
+    else for(const s of S.strokes){if(owner(s.id)||s.tmp)continue;const n=s.pts.filter(q=>inPoly(q[0],q[1],L.pts)).length;if(n/s.pts.length>=.6)sel.add(s.id)}
+    if(sel.size)openDlg(null);else render()}
+  erasing=false;
+}
+svg.addEventListener('pointerup',up);svg.addEventListener('pointercancel',up);
+
+/* ---------- toolbar & modes ---------- */
+const steps={draw:'Draw anything — a button, a ball, a dial.',define:'Lasso or tap a drawing, then say what it is or does.',play:'Tap what you made. You can draw in empty space too.'};
+function setMode(m){if(m===mode)return;if(mode==='play')exitPlay();closeDlg();mode=m;document.body.dataset.mode=m;
+  for(const b of document.querySelectorAll('.modes button'))b.setAttribute('aria-pressed',b.dataset.m===m);$('#step').textContent=steps[m];
+  if(m==='play')enterPlay();else render();syncTools()}
+function syncTools(){for(const b of document.querySelectorAll('.sw'))b.setAttribute('aria-pressed',b.dataset.c===pen.color);
+  for(const b of document.querySelectorAll('.sz'))b.setAttribute('aria-pressed',+b.dataset.s===pen.size);$('#eraser').setAttribute('aria-pressed',tool==='eraser')}
+document.querySelectorAll('.modes button').forEach(b=>b.onclick=()=>setMode(b.dataset.m));
+document.querySelectorAll('.sw').forEach(b=>b.onclick=()=>{pen.color=b.dataset.c;tool='pen';syncTools()});
+document.querySelectorAll('.sz').forEach(b=>b.onclick=()=>{pen.size=+b.dataset.s;tool='pen';syncTools()});
+$('#eraser').onclick=()=>{tool=tool==='eraser'?'pen':'eraser';syncTools()};
+$('#undo').onclick=()=>{for(let i=S.strokes.length-1;i>=0;i--)if(!S.strokes[i].tmp){removeStroke(S.strokes[i].id);break}};
+let wipeT;$('#wipe').onclick=e=>{const b=e.currentTarget;if(!b.dataset.arm){b.dataset.arm=1;b.textContent='Tap again to clear';clearTimeout(wipeT);wipeT=setTimeout(()=>{delete b.dataset.arm;b.textContent='Clear all'},3000);return}
+  delete b.dataset.arm;b.textContent='Clear all';S={strokes:[],widgets:[]};save();render();renderList()};
+let tT;function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('on');clearTimeout(tT);tT=setTimeout(()=>t.classList.remove('on'),3200)}
+
+/* ---------- describe dialog ---------- */
+function openDlg(w){editing=w||null;if(mode!=='define'){if(mode==='play')exitPlay();mode='define';document.body.dataset.mode='define';document.querySelectorAll('.modes button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.m==='define'));$('#step').textContent=steps.define}
+  $('#dlgT').textContent=w?`Re-describe “${w.name}”`:'What is this?';ta.value=w?w.desc:'';$('#unwire').hidden=!w;$('#dlg').hidden=false;render();ta.focus()}
+function closeDlg(){$('#dlg').hidden=true;sel.clear();editing=null;stopMic()}
+$('#cancel').onclick=()=>{closeDlg();render()};
+$('#unwire').onclick=()=>{if(editing){S.widgets=S.widgets.filter(w=>w!==editing);save();toast(`Unwired “${editing.name}”.`)}closeDlg();render();renderList()};
+$('#chips').onclick=e=>{const b=e.target.closest('button');if(b){ta.value=b.textContent;ta.focus()}};
+ta.addEventListener('keydown',e=>{if(e.key==='Enter'&&(e.metaKey||e.ctrlKey)&&!e.isComposing){e.preventDefault();wire()}});
+$('#go').onclick=()=>wire();
+
+const sP=(async()=>{try{return window.claude&&window.claude.use?await window.claude.use('sample'):null}catch(e){return null}})();
+sP.then(s=>{$('#ai').textContent=s?'Claude reads your sketch and description, then writes the code that wires it.':'Claude isn’t connected, so only basic rules work (pen color, clear, sound, counting).'});
+let dict=null,micOn=false;
+(async()=>{try{dict=window.claude&&window.claude.use?await window.claude.use('dictation'):null}catch(e){}if(!dict)return;$('#mic').hidden=false;
+  let base='';dict.onPartial(({text})=>{ta.value=base+text});dict.onFinal(({text})=>{base=(base+text).trimStart()+' ';ta.value=base});
+  dict.onState(({state})=>{micOn=state==='listening';$('#mic').setAttribute('aria-pressed',micOn);$('#mic').textContent=micOn?'Listening… stop':'Speak';if(micOn)base=ta.value?ta.value.trimEnd()+' ':''})})();
+$('#mic').onclick=()=>{if(!dict)return;if(micOn){dict.stop().catch(()=>{});return}dict.start().catch(e=>{if(e&&e.code==='not_granted')$('#mic').hidden=true})};
+function stopMic(){if(dict&&micOn)dict.stop().catch(()=>{})}
+
+async function snap(sids){const W=svg.clientWidth,Hh=svg.clientHeight;let s=`<svg xmlns="${NS}" width="${W}" height="${Hh}"><rect width="${W}" height="${Hh}" fill="#fff"/>`;
+  for(const st of S.strokes){if(st.tmp)continue;const on=sids.includes(st.id);s+=`<path d="${pathD(st.pts)}" fill="none" stroke="${on?'#2b44ff':st.c==='ink'?'#111':esc(st.c)}" stroke-width="${st.w}" stroke-linecap="round" stroke-linejoin="round"/>`}
+  for(const w of S.widgets){if(w===editing)continue;const b=bbox(w.sids);s+=`<rect x="${b.x-6}" y="${b.y-6}" width="${b.w+12}" height="${b.h+12}" fill="none" stroke="#999" stroke-dasharray="4 4"/><text x="${b.x-4}" y="${b.y-12}" font-size="15" fill="#555" font-family="sans-serif">${esc(w.name)}</text>`}
+  const b=bbox(sids);s+=`<rect x="${b.x-8}" y="${b.y-8}" width="${b.w+16}" height="${b.h+16}" fill="none" stroke="#2b44ff" stroke-width="2.5" stroke-dasharray="7 4"/></svg>`;
+  const url=URL.createObjectURL(new Blob([s],{type:'image/svg+xml'})),img=new Image();await new Promise((r,j)=>{img.onload=r;img.onerror=j;img.src=url});
+  const k=Math.min(1,1280/Math.max(W,Hh)),c=document.createElement('canvas');c.width=Math.round(W*k);c.height=Math.round(Hh*k);c.getContext('2d').drawImage(img,0,0,c.width,c.height);URL.revokeObjectURL(url);
+  return new Promise(r=>c.toBlob(r,'image/png'))}
+const API=`self / app.get(name) return a handle: move(dx,dy,ms?) moveTo(x,y,ms?) rotate(deg,ms?) scale(factor,ms?) spin(ms?) shake() flash() color(css|null) show() hide() toggle() visible() text(str) [writes text centered inside the drawing, for displays] getText() pos()->{x,y} center, size()->{w,h}, hits(otherHandle)->bool, reset(), name. Animations default 300ms and chain fine.
+app.state: object shared by all drawings during one play session (init with ??=). app.toast(msg). app.sound(name|freqHz|note, ms?) names: click beep pop win lose; notes like "C4","E4","G4" — for a melody use app.after to space notes. app.bg(css|null) canvas background. app.confetti(x?,y?). app.after(ms,fn) app.every(ms,fn)->id app.stop(id). app.onKey(key,fn) using KeyboardEvent.key (register in init). app.random(min,max) integer. app.width app.height. app.pen({color?,size?}) changes the pen the user draws with on empty canvas space in play mode (size 1-40, color css or "black"). app.clearDrawing() and app.undo() affect only what the user drew in play mode. app.widgets() -> all handles.`;
+async function askClaude(sm,desc,sids){
+  const b=bbox(sids),r=v=>Math.round(v);
+  const others=S.widgets.filter(w=>w!==editing).map(w=>{const q=bbox(w.sids);return`- "${w.name}" (${w.kind}) center ${r(q.cx)},${r(q.cy)} size ${r(q.w)}x${r(q.h)}: ${w.desc}`}).join('\n')||'(none yet)';
+  const prompt=`You turn hand-drawn doodles into working interface parts. The user drew something on a canvas (the attached image; the new selection is outlined in dashed blue, already-named drawings are outlined in grey with their names) and described what it is or does.
+Reply with JSON only: {"name": short name in the user's language (max 12 chars, unique), "kind": "button"|"display"|"object", "code": JavaScript function body run each time this drawing is clicked in play mode ("" if it should not react), "init": JavaScript function body run once when play mode starts ("" if none), "reply": one short friendly sentence in the user's language saying what it now does}
+Both bodies run as new Function('app','self', body). Available API:
+${API}
+Canvas is ${svg.clientWidth}x${svg.clientHeight}px, origin top-left. The new drawing: center ${r(b.cx)},${r(b.cy)} size ${r(b.w)}x${r(b.h)}.
+Already named drawings (use these exact names with app.get):
+${others}
+Rules: no DOM access, fetch, alert or blocking loops; keep code short and robust; clamp movement so things stay on the canvas when sensible. If the user names this drawing (e.g. "called ball"), use that name. If the description refers to a drawing that is not named yet, still write the code using the name the user would likely give it, and say in "reply" that they should select that drawing and name it so.
+User's description: """${desc}"""`;
+  const opts={modelTier:'default'};
+  try{const lim=sm.limits?await sm.limits():null;if(lim&&lim.images)opts.images=[await snap(sids)]}catch(e){}
+  let out;if(typeof sm.json==='function')out=await sm.json(prompt,opts);else{const{text}=await sm(prompt,opts);out=JSON.parse(text.slice(text.indexOf('{'),text.lastIndexOf('}')+1))}
+  if(!out||typeof out!=='object')throw new Error('bad answer');return out;
+}
+function local(d){const t=d.toLowerCase();
+  const c=[['red','#e6261f'],['blue','#2b44ff'],['green','#00a05a'],['yellow','#ffb400'],['black','ink']].find(([k])=>t.includes(k));
+  const nm=/(?:called|named)\s*[“‘'"]?([^”’'"\s,.]+)/i.exec(d);let code='',init='',kind='button';
+  if(nm||/object/.test(t)){kind='object'}
+  else if(/clear|erase|reset/.test(t))code='app.clearDrawing()';
+  else if(/undo/.test(t))code='app.undo()';
+  else if(/thick/.test(t))code='app.pen({size:14})';
+  else if(/thin/.test(t))code='app.pen({size:3})';
+  else if(c&&/pen|colou?r/.test(t))code=`app.pen({color:${JSON.stringify(c[1])}})`;
+  else if(/background/.test(t))code='app.bg(`hsl(${app.random(0,359)} 80% 86%)`)';
+  else if(/confetti|party|celebrat/.test(t))code='const p=self.pos();app.confetti(p.x,p.y)';
+  else if(/count|number/.test(t)){kind='display';init='self.text(0)';code='app.state.n=(app.state.n||0)+1;self.text(app.state.n)'}
+  else if(/do-?re-?mi/.test(t))code="['C4','D4','E4'].forEach((n,i)=>app.after(i*220,()=>app.sound(n,200)))";
+  else if(/sound|beep/.test(t))code="app.sound('beep')";
+  else if(/spin|rotate/.test(t))code='self.spin()';
+  else code=`self.shake();app.toast(${JSON.stringify(d)})`;
+  return{name:nm?nm[1]:d.slice(0,10),kind,code,init,reply:'Wired with a basic rule. Anything fancier needs Claude.'}}
+async function wire(){
+  const desc=ta.value.trim();if(!desc){ta.focus();return}
+  const sids=editing?editing.sids:[...sel];if(!sids.length)return;
+  const go=$('#go');go.disabled=true;go.textContent='Wiring…';stopMic();
+  let out=null;const sm=aiOff?null:await sP;
+  if(sm)try{out=await askClaude(sm,desc,sids)}catch(e){if(e&&e.code==='not_granted')aiOff=true;else if(e&&e.code==='rate_limited')toast('Busy — try again in a moment.')}
+  if(!out)out=local(desc);
+  const w=editing||{id:nid(),sids:[...sids]};
+  let name=String(out.name||desc).trim().slice(0,16)||'button',n=2;const base=name;while(S.widgets.some(x=>x!==w&&x.name===name))name=base+n++;
+  Object.assign(w,{name,desc,kind:['button','display','object'].includes(out.kind)?out.kind:'button',code:String(out.code||''),init:String(out.init||''),_fn:null,_h:null});
+  if(!editing)S.widgets.push(w);
+  go.disabled=false;go.textContent='Make it work';closeDlg();save();render();renderList();
+  toast(String(out.reply||`“${name}” is wired. Try it in Play.`));
+}
+
+/* ---------- list ---------- */
+const KIND={button:'button',display:'display',object:'object'};
+function renderList(){const L=$('#list');
+  if(!S.widgets.length){L.innerHTML='<div class="empty">Nothing yet. Draw something, then circle it in Wire mode and describe it.</div>';return}
+  L.innerHTML=S.widgets.map(w=>`<div class="it"><h3>${esc(w.name)} <small>${KIND[w.kind]||'button'}</small></h3><p>${esc(w.desc)}</p>
+   ${w.code||w.init?`<details><summary>Generated code</summary>${w.init?`<pre>// on start\n${esc(w.init)}</pre>`:''}${w.code?`<pre>// on tap\n${esc(w.code)}</pre>`:''}</details>`:''}
+   <div class="row" style="margin-top:8px"><button data-e="${esc(w.id)}">Re-describe</button><button data-x="${esc(w.id)}">Unwire</button></div></div>`).join('')}
+$('#list').onclick=e=>{const b=e.target.closest('button');if(!b)return;const w=S.widgets.find(x=>x.id===(b.dataset.e||b.dataset.x));if(!w)return;
+  if(b.dataset.e)openDlg(w);else{S.widgets=S.widgets.filter(x=>x!==w);save();render();renderList()}};
+
+document.body.dataset.mode='draw';render();renderList();syncTools();
+addEventListener('resize',()=>render());
+}
+</script>
+</body></html>
