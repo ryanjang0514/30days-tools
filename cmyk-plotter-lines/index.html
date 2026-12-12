@@ -1,0 +1,446 @@
+<!doctype html><html><head>
+<script>/* standalone shim: stands in for claude.ai-only APIs so downloads work on any host */
+(function(){if(window.claude)return;var dl={save:function(o){return new Promise(function(res){var d=o.data,b=d instanceof Blob?d:new Blob([d],{type:o.mimeType||o.type||'application/octet-stream'}),a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=o.filename||'download';document.body.appendChild(a);a.click();setTimeout(function(){URL.revokeObjectURL(a.href);a.remove()},1500);res({ok:true})})}};
+window.claude={use:function(n){return n==='downloads'?Promise.resolve(dl):Promise.reject(Object.assign(new Error('Not available outside claude.ai'),{code:'unavailable'}))}};})();</script>
+<meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>CMYK Plotter Lines</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..800&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: prepress bench — narrow control rail of "plates" on the left, a paper proof on the right that stays in view */
+:root{
+  --bg:#e6e9ee; --panel:#f5f6f8; --fg:#15171c; --muted:#5b626e; --line:#cfd4dc; --accent:#0a74b0;
+  --paper:#ffffff; --stage:#d7dbe2;
+  --display:"Archivo",system-ui,sans-serif;
+  --body:"Archivo",system-ui,sans-serif;
+  --mono:"IBM Plex Mono",ui-monospace,Menlo,monospace;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#111317; --panel:#191c21; --fg:#e7e9ee; --muted:#959ca8; --line:#2c3139; --accent:#5cc4f5; --stage:#0b0c0f; color-scheme:dark;}}
+:root[data-theme="dark"]{--bg:#111317; --panel:#191c21; --fg:#e7e9ee; --muted:#959ca8; --line:#2c3139; --accent:#5cc4f5; --stage:#0b0c0f; color-scheme:dark}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--fg);font-family:var(--body);font-size:14px;line-height:1.45;
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:18px 32px}
+header{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-bottom:16px}
+.reg{width:30px;height:30px;flex:none}
+h1{font-family:var(--display);font-stretch:68%;font-weight:750;font-size:28px;letter-spacing:.01em;margin:0;line-height:1;text-transform:uppercase}
+.sub{color:var(--muted);font-size:13px;margin:0;flex:1 1 260px;min-width:0}
+.angles{font-family:var(--mono);font-size:12px;color:var(--muted);display:flex;gap:10px}
+.angles b{font-weight:500;color:var(--fg)}
+.layout{display:grid;grid-template-columns:minmax(290px,360px) minmax(0,1fr);gap:18px;align-items:start}
+@media (max-width:860px){.layout{grid-template-columns:minmax(0,1fr)}.proof{position:static!important;order:-1}.stage{height:auto;max-height:70vh}}
+.rail{display:flex;flex-direction:column;gap:12px;min-width:0}
+.sec{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:14px;display:flex;flex-direction:column;gap:12px}
+.sec h2{font-family:var(--display);font-stretch:80%;font-size:12px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;margin:0;color:var(--muted);display:flex;justify-content:space-between}
+.ctl{display:flex;flex-direction:column;gap:4px}
+.ctl .top{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.ctl label{font-weight:500}
+.ctl .hint{color:var(--muted);font-size:12px}
+.ctl output{font-family:var(--mono);font-size:12px;font-variant-numeric:tabular-nums;white-space:nowrap}
+input[type=range]{width:100%;accent-color:var(--fg);margin:2px 0}
+.seg{display:grid;grid-template-columns:repeat(3,1fr);border:1px solid var(--line);border-radius:5px;overflow:hidden}
+.seg button{font:inherit;font-weight:500;background:transparent;color:var(--fg);border:0;padding:8px 4px;cursor:pointer;border-right:1px solid var(--line)}
+.seg button:last-child{border-right:0}
+.seg button[aria-pressed="true"]{background:var(--fg);color:var(--panel)}
+.seg button small{display:block;font-family:var(--mono);font-size:10px;opacity:.7}
+.check{display:flex;align-items:center;gap:8px;cursor:pointer}
+.check input{accent-color:var(--fg);width:16px;height:16px}
+.plate{display:grid;grid-template-columns:auto 1fr;gap:6px 10px;padding:10px 0;border-top:1px solid var(--line)}
+.plate:first-of-type{border-top:0;padding-top:0}
+.plate .chip{width:34px;height:34px;border-radius:4px;border:1px solid var(--line);position:relative;overflow:hidden;cursor:pointer;grid-row:span 2}
+.plate .chip input{position:absolute;inset:-6px;width:calc(100% + 12px);height:calc(100% + 12px);opacity:0;cursor:pointer}
+.plate .chip span{position:absolute;inset:0;display:grid;place-items:center;font-family:var(--display);font-weight:800;font-size:15px;color:#fff;mix-blend-mode:difference;pointer-events:none}
+.plate .row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-width:0}
+.plate .name{font-weight:600;flex:1;min-width:0}
+.plate .ang{display:flex;align-items:center;gap:4px;font-family:var(--mono);font-size:12px}
+.plate .ang input{width:54px;font:inherit;background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:4px;padding:3px 5px}
+.plate .gain{display:flex;align-items:center;gap:8px;grid-column:2}
+.plate .gain input{flex:1}
+.plate .stat{grid-column:1/-1;font-family:var(--mono);font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums}
+.plate.off .chip,.plate.off .name{opacity:.35}
+.num{width:100%;font:inherit;font-family:var(--mono);background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:4px;padding:6px 8px}
+.proof{position:sticky;top:12px;display:flex;flex-direction:column;gap:10px;min-width:0}
+.bar{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.bar .seg{grid-template-columns:repeat(6,auto)}
+.bar .seg button{padding:6px 10px;font-family:var(--mono);font-size:12px}
+.bar .zoom{grid-template-columns:repeat(4,auto)}
+.spacer{flex:1}
+.btn{font:inherit;font-weight:600;border:1px solid var(--fg);background:var(--fg);color:var(--panel);border-radius:5px;padding:8px 14px;cursor:pointer;white-space:nowrap}
+.btn.ghost{background:transparent;color:var(--fg);border-color:var(--line)}
+.btn:disabled{opacity:.4;cursor:default}
+button:focus-visible,input:focus-visible,.chip:focus-within{outline:2px solid var(--accent);outline-offset:2px}
+[hidden]{display:none!important}
+.stage{background:var(--stage);border-radius:6px;overflow:auto;height:calc(100vh - 190px);min-height:320px;position:relative;padding:18px;display:grid;place-items:start center}
+.stage.drag{outline:2px dashed var(--accent);outline-offset:-8px}
+.stage canvas{display:block;box-shadow:0 1px 2px rgba(0,0,0,.18),0 6px 22px rgba(0,0,0,.12);background:var(--paper)}
+.meta{display:flex;gap:16px;flex-wrap:wrap;font-family:var(--mono);font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
+.meta b{color:var(--fg);font-weight:500}
+.exports{display:flex;gap:8px;flex-wrap:wrap}
+.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(20px + env(safe-area-inset-bottom,0px));background:var(--fg);color:var(--panel);padding:10px 16px;border-radius:5px;font-size:13px;opacity:0;transition:opacity .2s;pointer-events:none;max-width:calc(100% - 32px)}
+.toast.show{opacity:1}
+.drop{display:flex;gap:8px;align-items:center}
+.drop .fname{font-family:var(--mono);font-size:12px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;flex:1}
+.busy{font-family:var(--mono);font-size:11px;color:var(--accent)}
+@media (prefers-reduced-motion:reduce){.toast{transition:none}}
+</style>
+
+<header>
+  <svg class="reg" viewBox="0 0 30 30" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.4"><circle cx="15" cy="15" r="8"/><circle cx="15" cy="15" r="3.5"/><path d="M15 1v28M1 15h28"/></g></svg>
+  <h1>CMYK Plotter Lines</h1>
+  <p class="sub">Separates an image into CMYK plates, renders each plate as a line halftone at its own screen angle, and exports plotter-ready SVG. All units in mm.</p>
+  <div class="angles" aria-label="Default screen angles"><span><b>C</b> 15°</span><span><b>M</b> 75°</span><span><b>Y</b> 0°</span><span><b>K</b> 45°</span></div>
+</header>
+
+<div class="layout">
+  <div class="rail">
+    <section class="sec">
+      <h2>Source</h2>
+      <div class="drop">
+        <button class="btn" id="pick">Open image</button>
+        <span class="fname" id="fname">Sample test card</span>
+      </div>
+      <input type="file" id="file" accept="image/*" hidden>
+      <span class="hint" style="color:var(--muted);font-size:12px">You can also drop an image onto the proof or paste it (⌘V).</span>
+    </section>
+
+    <section class="sec" id="sec-lines">
+      <h2>Lines <span class="busy" id="busy" hidden>Computing…</span></h2>
+      <div class="seg" id="mode" role="group" aria-label="Line mode">
+        <button data-v="squiggle">Squiggle<small>amplitude</small></button>
+        <button data-v="hatch">Hatch<small>density</small></button>
+        <button data-v="bitmap">Bitmap<small>1-bit dash</small></button>
+      </div>
+    </section>
+
+    <section class="sec" id="sec-plates">
+      <h2>Plates</h2>
+    </section>
+
+    <section class="sec" id="sec-image"><h2>Image adjust</h2></section>
+    <section class="sec" id="sec-out"><h2>Output</h2></section>
+  </div>
+
+  <div class="proof">
+    <div class="bar">
+      <div class="seg" id="view" role="group" aria-label="View">
+        <button data-v="all">CMYK</button><button data-v="0">C</button><button data-v="1">M</button><button data-v="2">Y</button><button data-v="3">K</button><button data-v="orig">Orig</button>
+      </div>
+      <div class="seg zoom" id="zoom" role="group" aria-label="Zoom">
+        <button data-v="1">1×</button><button data-v="2">2×</button><button data-v="4">4×</button><button data-v="8">8×</button>
+      </div>
+    </div>
+    <div class="stage" id="stage"><canvas id="cv"></canvas></div>
+    <div class="meta" id="meta"></div>
+    <div class="exports">
+      <button class="btn" id="exp-all">Export layered SVG</button>
+      <button class="btn ghost" data-exp="0">C.svg</button>
+      <button class="btn ghost" data-exp="1">M.svg</button>
+      <button class="btn ghost" data-exp="2">Y.svg</button>
+      <button class="btn ghost" data-exp="3">K.svg</button>
+    </div>
+  </div>
+</div>
+<div class="toast" id="toast" role="status"></div>
+
+<script>
+(()=>{
+const $=s=>document.querySelector(s);
+const PLATES=[
+  {name:'Cyan',l:'C',angle:15,color:'#00a0df',on:true,gain:1},
+  {name:'Magenta',l:'M',angle:75,color:'#e5007d',on:true,gain:1},
+  {name:'Yellow',l:'Y',angle:0,color:'#f2d500',on:true,gain:1},
+  {name:'Black',l:'K',angle:45,color:'#1a1b1f',on:true,gain:1},
+];
+const P={mode:'squiggle',spacing:1.2,step:0.35,amp:0.9,freq:1.1,levels:4,minlen:0.3,paper:0.05,
+  bright:0,contrast:1.05,gcr:0.75,blur:1,width:200,pen:0.35,speed:40,reg:true,serp:true};
+const UI={view:'all',zoom:1};
+const S={iw:0,ih:0,rgb:null,cmyk:null,paths:[[],[],[],[]],stats:[],work:document.createElement('canvas'),base:'sample'};
+
+/* ---------- controls ---------- */
+const CTL={
+  lines:[
+    ['spacing','Line spacing','Smaller = denser, more detail',0.3,6,0.05,'mm',1],
+    ['step','Sample step','Larger = more angular and rough',0.08,3,0.01,'mm',1],
+    ['amp','Amplitude','Wave height in dark areas',0,1.6,0.01,'×',1,'squiggle'],
+    ['freq','Frequency','Waves per line spacing',0.2,4,0.05,'×',1,'squiggle'],
+    ['levels','Tone levels','Number of hatch density steps',2,10,1,'',1,'hatch'],
+    ['minlen','Min stroke','Drops strokes shorter than this',0,5,0.05,'mm',1],
+    ['paper','Paper threshold','Pen lifts where lighter than this',0,0.4,0.005,'',1],
+  ],
+  image:[
+    ['bright','Brightness','',-0.5,0.5,0.01,'',0],
+    ['contrast','Contrast','',0.4,2.5,0.01,'×',0],
+    ['gcr','Gray replacement (GCR)','How much neutral tone moves to the K plate',0,1,0.01,'%',0],
+    ['blur','Blur','Smooths source noise',0,8,1,'px',0],
+  ],
+  out:[
+    ['width','Output width','',40,800,1,'mm',1],
+    ['pen','Pen width','Preview and SVG stroke',0.05,2,0.05,'mm',2],
+    ['speed','Pen speed','Used for time estimate',5,200,1,'mm/s',3],
+  ]
+};
+const fmt=(v,u)=>u==='%'?Math.round(v*100)+'%':String(Number((+v).toFixed(2)))+(u?' '+u:'');
+function mkRange(parent,[k,label,hint,min,max,step,unit,lvl,mode]){
+  const d=document.createElement('div');d.className='ctl';if(mode)d.dataset.mode=mode;
+  d.innerHTML=`<div class="top"><label for="r-${k}">${label}</label><output id="o-${k}"></output></div><input type="range" id="r-${k}" min="${min}" max="${max}" step="${step}" value="${P[k]}">${hint?`<span class="hint">${hint}</span>`:''}`;
+  parent.appendChild(d);
+  const r=d.querySelector('input'),o=d.querySelector('output');
+  const show=()=>o.textContent=fmt(P[k],unit);show();
+  r.addEventListener('input',()=>{P[k]=+r.value;show();schedule(lvl)});
+}
+CTL.lines.forEach(c=>mkRange($('#sec-lines'),c));
+CTL.image.forEach(c=>mkRange($('#sec-image'),c));
+CTL.out.forEach(c=>mkRange($('#sec-out'),c));
+[['reg','Registration marks (plate alignment)',2],['serp','Serpentine order (less pen travel)',1]].forEach(([k,l,lvl])=>{
+  const lb=document.createElement('label');lb.className='check';
+  lb.innerHTML=`<input type="checkbox" id="c-${k}" ${P[k]?'checked':''}> ${l}`;
+  lb.querySelector('input').addEventListener('change',e=>{P[k]=e.target.checked;schedule(lvl)});
+  $('#sec-out').appendChild(lb);
+});
+function segGroup(el,get,set){
+  const sync=()=>el.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v==String(get())));
+  el.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;set(b.dataset.v);sync()});sync();
+}
+const syncMode=()=>document.querySelectorAll('[data-mode]').forEach(d=>d.hidden=d.dataset.mode!==P.mode);
+segGroup($('#mode'),()=>P.mode,v=>{P.mode=v;syncMode();schedule(1)});syncMode();
+segGroup($('#view'),()=>UI.view,v=>{UI.view=v;render()});
+segGroup($('#zoom'),()=>UI.zoom,v=>{UI.zoom=+v;render()});
+
+PLATES.forEach((pl,i)=>{
+  const d=document.createElement('div');d.className='plate';
+  d.innerHTML=`<label class="chip" style="background:${pl.color}" title="Ink color"><input type="color" value="${pl.color}" aria-label="${pl.name} ink color"><span>${pl.l}</span></label>
+  <div class="row"><label class="check name"><input type="checkbox" checked> ${pl.name}</label>
+  <span class="ang"><input type="number" min="-180" max="180" step="1" value="${pl.angle}" aria-label="${pl.name} angle">°</span></div>
+  <div class="gain"><input type="range" min="0" max="2" step="0.01" value="1" aria-label="${pl.name} density"><output style="font-family:var(--mono);font-size:12px;width:36px;text-align:right">100%</output></div>
+  <div class="stat" id="st-${i}"></div>`;
+  $('#sec-plates').appendChild(d);
+  const [col,chk,ang,gain]=d.querySelectorAll('input');const go=d.querySelector('.gain output');
+  col.addEventListener('input',()=>{pl.color=col.value;d.querySelector('.chip').style.background=col.value;schedule(2)});
+  chk.addEventListener('change',()=>{pl.on=chk.checked;d.classList.toggle('off',!pl.on);schedule(1)});
+  ang.addEventListener('input',()=>{const v=parseFloat(ang.value);if(isFinite(v)){pl.angle=v;schedule(1)}});
+  gain.addEventListener('input',()=>{pl.gain=+gain.value;go.textContent=Math.round(pl.gain*100)+'%';schedule(1)});
+});
+
+/* ---------- pipeline scheduling ---------- */
+let pend=9,timer=0;
+function schedule(l){pend=Math.min(pend,l);$('#busy').hidden=false;clearTimeout(timer);timer=setTimeout(run,40)}
+function run(){
+  if(!S.rgb)return;
+  const l=pend;pend=9;
+  if(l<=0)computeCMYK();
+  if(l<=1)generate();
+  if(l<=2)render();
+  stats();
+  $('#busy').hidden=true;
+}
+
+/* ---------- image -> CMYK ---------- */
+function setSource(src,w,h,name){
+  const M=1000,s=Math.min(1,M/Math.max(w,h));
+  const iw=Math.max(2,Math.round(w*s)),ih=Math.max(2,Math.round(h*s));
+  const c=S.work;c.width=iw;c.height=ih;const x=c.getContext('2d',{willReadFrequently:true});
+  x.fillStyle='#fff';x.fillRect(0,0,iw,ih);x.drawImage(src,0,0,iw,ih);
+  S.iw=iw;S.ih=ih;S.rgb=x.getImageData(0,0,iw,ih).data;
+  S.base=name;schedule(0);
+}
+function boxBlur(a,w,h,r){
+  if(r<1)return;const t=new Float32Array(a.length),k=2*r+1;
+  for(let y=0;y<h;y++){const o=y*w;let s=0;for(let i=-r;i<=r;i++)s+=a[o+Math.min(w-1,Math.max(0,i))];
+    for(let x=0;x<w;x++){t[o+x]=s/k;s+=a[o+Math.min(w-1,x+r+1)]-a[o+Math.max(0,x-r)]}}
+  for(let x=0;x<w;x++){let s=0;for(let i=-r;i<=r;i++)s+=t[Math.min(h-1,Math.max(0,i))*w+x];
+    for(let y=0;y<h;y++){a[y*w+x]=s/k;s+=t[Math.min(h-1,y+r+1)*w+x]-t[Math.max(0,y-r)*w+x]}}
+}
+function computeCMYK(){
+  const n=S.iw*S.ih,d=S.rgb,C=new Float32Array(n),Mg=new Float32Array(n),Y=new Float32Array(n),K=new Float32Array(n);
+  const adj=v=>{v=(v-0.5)*P.contrast+0.5+P.bright;return v<0?0:v>1?1:v};
+  for(let i=0,j=0;i<n;i++,j+=4){
+    const r=adj(d[j]/255),g=adj(d[j+1]/255),b=adj(d[j+2]/255);
+    const k0=1-Math.max(r,g,b),k=k0*P.gcr,den=1-k;
+    if(den<1e-4){C[i]=Mg[i]=Y[i]=0;K[i]=1;continue}
+    C[i]=Math.max(0,(1-r-k)/den);Mg[i]=Math.max(0,(1-g-k)/den);Y[i]=Math.max(0,(1-b-k)/den);K[i]=k;
+  }
+  S.cmyk=[C,Mg,Y,K];
+  if(P.blur>0)S.cmyk.forEach(a=>boxBlur(a,S.iw,S.ih,P.blur|0));
+}
+
+/* ---------- line generation (all coordinates in mm) ---------- */
+const vdc=n=>{let v=0,f=.5;while(n){if(n&1)v+=f;n>>=1;f/=2}return v};
+function hatchRanks(L){const v=[...Array(L).keys()].map(vdc),o=[...v.keys()].sort((a,b)=>v[a]-v[b]),r=[];o.forEach((ix,rk)=>r[ix]=rk);return r}
+function genPlate(pi){
+  const pl=PLATES[pi],arr=S.cmyk[pi],iw=S.iw,ih=S.ih;
+  const W=P.width,H=W*ih/iw,sx=(iw-1)/W,sy=(ih-1)/H,gain=pl.gain,paper=P.paper;
+  const samp=(x,y)=>{const fx=x*sx,fy=y*sy;let x0=fx|0,y0=fy|0;if(x0>iw-2)x0=iw-2;if(y0>ih-2)y0=ih-2;if(x0<0)x0=0;if(y0<0)y0=0;
+    const ax=fx-x0,ay=fy-y0,i=y0*iw+x0,a=arr[i],b=arr[i+1],c=arr[i+iw],d=arr[i+iw+1];
+    const v=((a+(b-a)*ax)*(1-ay)+(c+(d-c)*ax)*ay)*gain;return v>1?1:v};
+  const th=pl.angle*Math.PI/180,dx=Math.cos(th),dy=Math.sin(th),nx=-dy,ny=dx;
+  const cx=W/2,cy=H/2,R=Math.hypot(W,H)/2,s=P.spacing,st=P.step;
+  const ranks=P.mode==='hatch'?hatchRanks(P.levels|0):null,L=P.levels|0;
+  const out=[];
+  for(let n=Math.ceil(-R/s);n<=Math.floor(R/s);n++){
+    const t=n*s,px=cx+nx*t,py=cy+ny*t;let u0=-Infinity,u1=Infinity;
+    if(Math.abs(dx)>1e-9){const a=-px/dx,b=(W-px)/dx;u0=Math.max(u0,Math.min(a,b));u1=Math.min(u1,Math.max(a,b))}else if(px<0||px>W)continue;
+    if(Math.abs(dy)>1e-9){const a=-py/dy,b=(H-py)/dy;u0=Math.max(u0,Math.min(a,b));u1=Math.min(u1,Math.max(a,b))}else if(py<0||py>H)continue;
+    if(u1-u0<st)continue;
+    const line=[];
+    if(P.mode==='squiggle'){
+      const A=P.amp*s*0.5,k=2*Math.PI*st/s*P.freq;let ph=0,poly=null;
+      for(let u=u0;u<=u1+1e-9;u+=st){
+        const x=px+dx*u,y=py+dy*u,v=samp(x,y);
+        if(v<paper){if(poly&&poly.length>2)line.push(poly);poly=null;continue}
+        const o=A*v*Math.sin(ph);ph+=k*(0.15+0.85*v);
+        let qx=x+nx*o,qy=y+ny*o;qx=qx<0?0:qx>W?W:qx;qy=qy<0?0:qy>H?H:qy;
+        (poly||(poly=[])).push(qx,qy);
+      }
+      if(poly&&poly.length>2)line.push(poly);
+    }else{
+      let thr,e=0;
+      if(ranks){const m=((n%L)+L)%L;thr=Math.max(paper,(ranks[m]+0.5)/L)}
+      else e=(((n*0.6180339887)%1)+1)%1-0.5;
+      let us=null,ue=0;
+      const seg=(a,b)=>{a=Math.max(u0,a-st/2);b=Math.min(u1,b+st/2);line.push([px+dx*a,py+dy*a,px+dx*b,py+dy*b])};
+      for(let u=u0;u<=u1+1e-9;u+=st){
+        const v=samp(px+dx*u,py+dy*u);let on;
+        if(ranks)on=v>thr;else{const vv=v<paper?0:v;e+=vv;on=e>=0.5;if(on)e-=1}
+        if(on){if(us===null)us=u;ue=u}
+        else if(us!==null){seg(us,ue);us=null}
+      }
+      if(us!==null)seg(us,ue);
+    }
+    const keep=line.filter(p=>plen(p)>=P.minlen);
+    if(P.serp&&(n&1)){keep.reverse();keep.forEach(revPoly)}
+    for(const p of keep)out.push(p);
+  }
+  return out;
+}
+function plen(p){let L=0;for(let i=2;i<p.length;i+=2)L+=Math.hypot(p[i]-p[i-2],p[i+1]-p[i-1]);return L}
+function revPoly(p){for(let i=0,j=p.length-2;i<j;i+=2,j-=2){let t=p[i];p[i]=p[j];p[j]=t;t=p[i+1];p[i+1]=p[j+1];p[j+1]=t}}
+function generate(){
+  S.paths=PLATES.map((pl,i)=>pl.on?genPlate(i):[]);
+  S.stats=S.paths.map(ps=>{let L=0,pts=0;for(const p of ps){L+=plen(p);pts+=p.length/2}return{n:ps.length,L,pts}});
+}
+
+/* ---------- registration marks ---------- */
+const PAD=()=>P.reg?12:0;
+function regMarks(W,H){const r=3,o=7;return[[W/2,-o],[W/2,H+o],[-o,H/2],[W+o,H/2]].map(([x,y])=>({x,y,r}))}
+
+/* ---------- preview ---------- */
+function render(){
+  if(!S.rgb)return;
+  const cv=$('#cv'),stage=$('#stage'),W=P.width,H=W*S.ih/S.iw,pad=PAD(),TW=W+2*pad,TH=H+2*pad;
+  const avail=stage.clientWidth-36,availH=Math.max(260,stage.clientHeight-36);
+  let base=Math.min(avail/TW,(window.innerWidth>860?availH:1e9)/TH);base=Math.max(base,0.5);
+  let sc=base*UI.zoom;const dpr=Math.min(window.devicePixelRatio||1,2);
+  const maxPx=8000/dpr;if(TW*sc>maxPx)sc=maxPx/TW;if(TH*sc>maxPx)sc=Math.min(sc,maxPx/TH);
+  cv.style.width=TW*sc+'px';cv.style.height=TH*sc+'px';
+  cv.width=Math.round(TW*sc*dpr);cv.height=Math.round(TH*sc*dpr);
+  const x=cv.getContext('2d');x.setTransform(sc*dpr,0,0,sc*dpr,0,0);
+  x.fillStyle='#fff';x.fillRect(0,0,TW,TH);x.translate(pad,pad);
+  if(UI.view==='orig'){x.drawImage(S.work,0,0,W,H);return}
+  x.globalCompositeOperation='multiply';x.lineCap='round';x.lineJoin='round';
+  x.lineWidth=Math.max(P.pen,0.6/sc);
+  PLATES.forEach((pl,i)=>{
+    if(!pl.on||(UI.view!=='all'&&+UI.view!==i))return;
+    x.strokeStyle=pl.color;const ps=S.paths[i];
+    for(let k=0;k<ps.length;k+=4000){x.beginPath();
+      for(let j=k;j<Math.min(ps.length,k+4000);j++){const p=ps[j];x.moveTo(p[0],p[1]);for(let q=2;q<p.length;q+=2)x.lineTo(p[q],p[q+1])}
+      x.stroke()}
+    if(P.reg){x.beginPath();for(const m of regMarks(W,H)){x.moveTo(m.x+m.r,m.y);x.arc(m.x,m.y,m.r,0,Math.PI*2);x.moveTo(m.x-m.r-2,m.y);x.lineTo(m.x+m.r+2,m.y);x.moveTo(m.x,m.y-m.r-2);x.lineTo(m.x,m.y+m.r+2)}x.stroke()}
+  });
+}
+function stats(){
+  if(!S.stats.length)return;
+  const W=P.width,H=W*S.ih/S.iw;let tot=0,totT=0;
+  S.stats.forEach((s,i)=>{const el=$('#st-'+i);if(!PLATES[i].on){el.textContent='Off';return}
+    const mins=s.L/P.speed/60;tot+=s.L;totT+=mins;
+    el.textContent=`${s.n.toLocaleString()} strokes · ${(s.L/1000).toFixed(1)} m · ≈ ${fmtT(mins)}`});
+  const pad=PAD();
+  $('#meta').innerHTML=`<span>Sheet <b>${(W+2*pad).toFixed(0)} × ${(H+2*pad).toFixed(0)} mm</b></span><span>Image <b>${W.toFixed(0)} × ${H.toFixed(0)} mm</b></span><span>Pen distance <b>${(tot/1000).toFixed(1)} m</b></span><span>Est. <b>${fmtT(totT)}</b> <span>(excl. pen-up travel)</span></span>`;
+}
+const fmtT=m=>m<1?Math.max(1,Math.round(m*60))+' s':m<60?Math.round(m)+' min':Math.floor(m/60)+' h '+Math.round(m%60)+' min';
+
+/* ---------- SVG export ---------- */
+const f2=v=>(Math.round(v*100)/100).toString();
+function buildSVG(ids){
+  const W=P.width,H=W*S.ih/S.iw,pad=PAD(),TW=W+2*pad,TH=H+2*pad;
+  let s=`<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" width="${f2(TW)}mm" height="${f2(TH)}mm" viewBox="0 0 ${f2(TW)} ${f2(TH)}">\n`;
+  s+=`<!-- CMYK Plotter Lines · mode=${P.mode} spacing=${P.spacing}mm step=${P.step}mm pen=${P.pen}mm -->\n`;
+  ids.forEach((i,ord)=>{
+    const pl=PLATES[i],ps=S.paths[i];
+    s+=`<g id="plate-${pl.l}" inkscape:groupmode="layer" inkscape:label="${ord+1}-${pl.l} ${pl.name} ${pl.angle}deg" fill="none" stroke="${pl.color}" stroke-width="${P.pen}" stroke-linecap="round" stroke-linejoin="round" transform="translate(${pad} ${pad})">\n`;
+    for(let k=0;k<ps.length;k+=300){
+      let d='';for(let j=k;j<Math.min(ps.length,k+300);j++){const p=ps[j];d+='M'+f2(p[0])+' '+f2(p[1])+'L';for(let q=2;q<p.length;q+=2)d+=f2(p[q])+' '+f2(p[q+1])+(q<p.length-2?' ':'');}
+      s+=`<path d="${d}"/>\n`;
+    }
+    if(P.reg){let d='';for(const m of regMarks(W,H)){d+=`M${f2(m.x+m.r)} ${f2(m.y)}A${m.r} ${m.r} 0 1 0 ${f2(m.x-m.r)} ${f2(m.y)}A${m.r} ${m.r} 0 1 0 ${f2(m.x+m.r)} ${f2(m.y)}M${f2(m.x-m.r-2)} ${f2(m.y)}L${f2(m.x+m.r+2)} ${f2(m.y)}M${f2(m.x)} ${f2(m.y-m.r-2)}L${f2(m.x)} ${f2(m.y+m.r+2)}`}
+      s+=`<path id="reg-${pl.l}" d="${d}"/>\n`}
+    s+=`</g>\n`;
+  });
+  return s+'</svg>\n';
+}
+let dl=null;
+try{(window.claude&&window.claude.use?window.claude.use('downloads'):Promise.resolve(null)).then(d=>{dl=d}).catch(()=>{})}catch(e){}
+async function exportSVG(ids,name){
+  if(!S.rgb)return;
+  const live=ids.filter(i=>PLATES[i].on);
+  if(!live.length){toast('No plates are on. Turn on at least one plate.');return}
+  run();
+  const svg=buildSVG(live);
+  if(dl){
+    try{await dl.save({filename:name,data:new Blob([svg],{type:'image/svg+xml'})});toast('Saved '+name)}
+    catch(e){const c=e&&e.code;
+      if(c==='declined')return;
+      if(c==='rate_limited'){toast('A save prompt is already open. Try again in a moment.');return}
+      await copy(svg)}
+  }else await copy(svg);
+}
+async function copy(svg){
+  try{await navigator.clipboard.writeText(svg);toast('File saving is unavailable here, so the SVG code was copied to your clipboard.')}
+  catch(e){toast('Saving and copying are both blocked here. Open this artifact directly on claude.ai.')}
+}
+$('#exp-all').addEventListener('click',()=>exportSVG([0,1,2,3],`${S.base}_CMYK-layers.svg`));
+document.querySelectorAll('[data-exp]').forEach(b=>b.addEventListener('click',()=>{const i=+b.dataset.exp;exportSVG([i],`${S.base}_${i+1}-${PLATES[i].l}-${PLATES[i].name.toLowerCase()}.svg`)}));
+
+let tt=0;function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('show');clearTimeout(tt);tt=setTimeout(()=>t.classList.remove('show'),3200)}
+
+/* ---------- input ---------- */
+function loadFile(file){
+  if(!file||!file.type.startsWith('image/')){toast('Use an image file (JPG, PNG, WebP, etc.).');return}
+  const url=URL.createObjectURL(file),img=new Image();
+  img.onload=()=>{setSource(img,img.naturalWidth,img.naturalHeight,file.name.replace(/\.[^.]+$/,'').replace(/[^\w\-가-힣]+/g,'_')||'image');$('#fname').textContent=file.name;URL.revokeObjectURL(url)};
+  img.onerror=()=>toast('This image could not be opened. Re-save it in another format and try again.');
+  img.src=url;
+}
+$('#pick').addEventListener('click',()=>$('#file').click());
+$('#file').addEventListener('change',e=>loadFile(e.target.files[0]));
+const stage=$('#stage');
+['dragenter','dragover'].forEach(ev=>stage.addEventListener(ev,e=>{e.preventDefault();stage.classList.add('drag')}));
+['dragleave','drop'].forEach(ev=>stage.addEventListener(ev,e=>{e.preventDefault();stage.classList.remove('drag')}));
+stage.addEventListener('drop',e=>loadFile(e.dataTransfer.files[0]));
+window.addEventListener('paste',e=>{const it=[...(e.clipboardData?.items||[])].find(i=>i.type.startsWith('image/'));if(it)loadFile(it.getAsFile())});
+let rz=0;window.addEventListener('resize',()=>{clearTimeout(rz);rz=setTimeout(render,120)});
+
+/* ---------- sample test card ---------- */
+function sample(){
+  const c=document.createElement('canvas'),w=1200,h=900;c.width=w;c.height=h;const x=c.getContext('2d');
+  let g=x.createLinearGradient(0,0,0,h*0.7);g.addColorStop(0,'#2e3f6e');g.addColorStop(.55,'#d9708a');g.addColorStop(1,'#f6c98a');
+  x.fillStyle=g;x.fillRect(0,0,w,h);
+  g=x.createRadialGradient(760,330,10,760,330,190);g.addColorStop(0,'#fff6c8');g.addColorStop(.35,'#ffc94a');g.addColorStop(1,'rgba(255,110,60,0)');
+  x.fillStyle=g;x.beginPath();x.arc(760,330,190,0,7);x.fill();
+  [['#5a6fa0',420,.9],['#334a7a',500,1.6],['#1c2a48',580,2.3],['#10172a',650,3.1]].forEach(([col,yb,sd],li)=>{
+    x.fillStyle=col;x.beginPath();x.moveTo(0,h);
+    for(let X=0;X<=w;X+=6){const Y=yb-60*Math.sin(X*0.004+sd)-34*Math.sin(X*0.011+sd*2)-14*Math.sin(X*0.031+li);x.lineTo(X,Y)}
+    x.lineTo(w,h);x.fill()});
+  x.globalCompositeOperation='multiply';
+  [['#00aeef',150,170],['#ec008c',240,170],['#fff200',195,250]].forEach(([col,cx,cy])=>{x.fillStyle=col;x.beginPath();x.arc(cx,cy,85,0,7);x.fill()});
+  x.globalCompositeOperation='source-over';
+  const by=790,bw=w/11;for(let i=0;i<11;i++){const v=Math.round(255*(1-i/10));x.fillStyle=`rgb(${v},${v},${v})`;x.fillRect(i*bw,by,bw+1,50)}
+  ['#ff0000','#00ff00','#0000ff','#00ffff','#ff00ff','#ffff00'].forEach((col,i)=>{x.fillStyle=col;x.fillRect(i*w/6,by+50,w/6+1,60)});
+  setSource(c,w,h,'sample');
+}
+sample();
+})();
+</script>
+
+</body></html>
