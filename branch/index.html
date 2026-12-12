@@ -1,0 +1,664 @@
+<!doctype html><html><head>
+<script>/* standalone shim: stands in for claude.ai-only APIs so downloads work on any host */
+(function(){if(window.claude)return;var dl={save:function(o){return new Promise(function(res){var d=o.data,b=d instanceof Blob?d:new Blob([d],{type:o.mimeType||o.type||'application/octet-stream'}),a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=o.filename||'download';document.body.appendChild(a);a.click();setTimeout(function(){URL.revokeObjectURL(a.href);a.remove()},1500);res({ok:true})})}};
+window.claude={use:function(n){return n==='downloads'?Promise.resolve(dl):Promise.reject(Object.assign(new Error('Not available outside claude.ai'),{code:'unavailable'}))}};})();</script>
+<meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>Branch</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500..800&family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans+KR:wght@400;500;600&display=swap">
+<style>
+/* Layout: full-bleed pan/zoom canvas with a radial map, a working panel on the right (bottom sheet on phones). */
+:root{
+  --bg:#ECEFF2; --grid:#CDD3DB; --ink:#13161C; --surface:#FFFFFF; --line:#C3CAD4;
+  --edge:#A6AEBA; --muted:#636B78; --accent:#2F3BE0; --accent-soft:#DCE0FF; --danger:#C2361F;
+  --display:"Bricolage Grotesque","IBM Plex Sans KR",system-ui,sans-serif;
+  --body:"IBM Plex Sans KR",system-ui,-apple-system,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;
+  --mono:"IBM Plex Mono",ui-monospace,Menlo,Consolas,monospace;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#101217; --grid:#252A34; --ink:#ECEEF3; --surface:#1A1D25; --line:#343A48;
+  --edge:#4A5262; --muted:#959CAA; --accent:#8E97FF; --accent-soft:#252A55; --danger:#FF7A62; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#101217; --grid:#252A34; --ink:#ECEEF3; --surface:#1A1D25; --line:#343A48;
+  --edge:#4A5262; --muted:#959CAA; --accent:#8E97FF; --accent-soft:#252A55; --danger:#FF7A62; color-scheme:dark}
+
+html,body{height:100%}
+body{background:var(--bg);color:var(--ink);font-family:var(--body);overflow:hidden;-webkit-font-smoothing:antialiased}
+button,input{font:inherit;color:inherit}
+.app{height:100%;display:grid;grid-template-columns:minmax(0,1fr) 360px;grid-template-rows:auto minmax(0,1fr)}
+
+/* top bar */
+.bar{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:center;gap:10px 20px;padding-block:12px;
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));
+  border-bottom:1px solid var(--line);background:var(--bg);position:relative;z-index:2}
+.brand{display:flex;align-items:baseline;gap:10px;font-family:var(--display);font-weight:750;font-size:22px;letter-spacing:-.02em}
+.brand small{font-family:var(--mono);font-weight:400;font-size:11px;letter-spacing:.06em;color:var(--muted);text-transform:uppercase}
+.tag{font-family:var(--mono);font-size:10.5px;letter-spacing:.06em;text-transform:uppercase;color:var(--accent);
+  border:1px solid var(--accent);border-radius:4px;padding:2px 6px}
+.newmap{display:flex;gap:6px;flex:1 1 280px;max-width:440px}
+.newmap input{flex:1;min-width:0;height:36px;border:1px solid var(--line);background:var(--surface);border-radius:8px;padding:0 12px;font-size:14px}
+.newmap input:focus{outline:2px solid var(--accent);outline-offset:-1px;border-color:transparent}
+.tools{display:flex;gap:6px;margin-left:auto;flex-wrap:wrap}
+.btn{height:36px;padding:0 12px;border:1px solid var(--line);background:var(--surface);border-radius:8px;font-size:13px;cursor:pointer;white-space:nowrap}
+.btn:hover{border-color:var(--ink)}
+.btn:focus-visible,.chip:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.btn.primary{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.btn.primary:hover{background:var(--accent);border-color:var(--accent)}
+.btn.warn{color:var(--danger);border-color:var(--danger)}
+.btn:disabled{opacity:.45;cursor:default}
+
+/* canvas */
+.stage{position:relative;overflow:hidden;background-color:var(--bg);
+  background-image:radial-gradient(circle,var(--grid) 1px,transparent 1.3px);background-size:24px 24px}
+svg#svg{display:block;width:100%;height:100%;touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none}
+svg#svg.panning{cursor:grabbing}
+.edge{fill:none;stroke:var(--edge);stroke-width:1.4}
+.edge.e1{stroke:var(--accent);stroke-opacity:.45;stroke-width:1.8}
+.node{cursor:pointer;outline:none}
+.node .pill{fill:var(--surface);stroke:var(--line);stroke-width:1}
+.node text{fill:var(--ink);font-family:var(--body);font-size:13.5px;dominant-baseline:central;text-anchor:middle;pointer-events:none}
+.node.d0 .pill{fill:var(--ink);stroke:none}
+.node.d0 text{fill:var(--bg);font-size:20px;font-weight:600}
+.node.d1 .pill{fill:var(--accent-soft);stroke:var(--accent);stroke-opacity:.4}
+.node.d1 text{font-size:15px;font-weight:500}
+.node .ring{fill:none;stroke:var(--accent);stroke-width:2;opacity:0}
+.node:hover .pill{stroke:var(--accent);stroke-opacity:1}
+.node.sel .ring,.node:focus-visible .ring{opacity:1}
+.node .inner{transform-box:fill-box;transform-origin:center}
+.node.new .inner{animation:pop .35s cubic-bezier(.2,1.4,.4,1)}
+@keyframes pop{from{transform:scale(.3);opacity:0}to{transform:scale(1);opacity:1}}
+.hint{position:absolute;left:max(16px,env(safe-area-inset-left,0px));bottom:14px;font-family:var(--mono);font-size:11px;color:var(--muted);pointer-events:none}
+.zoom{position:absolute;right:max(16px,env(safe-area-inset-right,0px));bottom:12px;display:flex;flex-direction:column;gap:4px}
+.zoom .btn{width:36px;padding:0;font-size:16px}
+
+/* panel */
+.panel{border-left:1px solid var(--line);background:var(--surface);overflow-y:auto;
+  padding-block:22px 28px;padding-left:22px;padding-right:max(22px,env(safe-area-inset-right,0px));display:flex;flex-direction:column;gap:22px}
+.eyebrow{font-family:var(--mono);font-size:11px;letter-spacing:.07em;text-transform:uppercase;color:var(--muted);display:flex;justify-content:space-between;gap:8px}
+.word{font-family:var(--display);font-weight:720;font-size:34px;line-height:1.08;letter-spacing:-.025em;margin:6px 0 8px;word-break:keep-all;overflow-wrap:anywhere;text-wrap:balance}
+.crumbs{font-size:13px;color:var(--muted);line-height:1.5;word-break:keep-all}
+.crumbs b{color:var(--ink);font-weight:500}
+.groups{display:flex;flex-direction:column;gap:16px}
+.group h3{margin:0 0 8px;font-family:var(--mono);font-weight:500;font-size:11px;letter-spacing:.07em;text-transform:uppercase;color:var(--muted)}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:6px 12px 6px 10px;font-size:14px;cursor:pointer;display:inline-flex;align-items:center;gap:6px;line-height:1.3;text-align:left}
+.chip::before{content:"+";font-family:var(--mono);color:var(--muted);font-size:13px}
+.chip:hover{border-color:var(--accent);color:var(--accent)}
+.chip:hover::before{color:var(--accent)}
+.chip.added{background:var(--accent-soft);border-color:transparent;color:var(--accent)}
+.chip.added::before{content:"✓";color:var(--accent)}
+.chip.added:hover{border-color:var(--accent)}
+.chip.added:hover::before{content:"×"}
+.skel{height:31px;border-radius:999px;background:var(--bg);animation:pulse 1.2s ease-in-out infinite}
+@keyframes pulse{50%{opacity:.45}}
+.status{font-size:13px;color:var(--muted);line-height:1.5}
+.status.err{color:var(--danger)}
+.row{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.addform{display:flex;gap:6px}
+.addform input{flex:1;min-width:0;height:36px;border:1px solid var(--line);background:var(--bg);border-radius:8px;padding:0 12px;font-size:14px}
+.addform input:focus{outline:2px solid var(--accent);outline-offset:-1px;border-color:transparent}
+.sect{display:flex;flex-direction:column;gap:10px}
+.foot{margin-top:auto;padding-top:14px;border-top:1px solid var(--line);display:flex;justify-content:space-between;align-items:center;gap:8px;font-family:var(--mono);font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums}
+
+.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(20px + env(safe-area-inset-bottom,0px));background:var(--ink);color:var(--bg);
+  padding:9px 14px;border-radius:8px;font-size:13px;z-index:20;max-width:calc(100% - 32px)}
+
+@media (max-width:760px){
+  .app{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) minmax(0,46%)}
+  .panel{border-left:0;border-top:1px solid var(--line);padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:16px 20px;gap:16px}
+  .brand small{display:none}
+  .tools{margin-left:0}
+  .newmap{flex-basis:100%;max-width:none;order:3}
+  .word{font-size:28px}
+  .hint{display:none}
+}
+@media (prefers-reduced-motion:reduce){.node.new .inner,.skel{animation:none}}
+</style>
+
+<div class="app">
+  <header class="bar">
+    <div class="brand">Branch <small>mind map expander</small></div>
+    <span class="tag" id="exampleTag">Example</span>
+    <form class="newmap" id="newForm" autocomplete="off">
+      <input id="rootInput" placeholder="Start a new map with a central word (e.g. city, perfume, nostalgia)" maxlength="40" aria-label="Central word">
+      <button class="btn primary" id="newBtn" type="submit">New map</button>
+    </form>
+    <div class="tools">
+      <button class="btn" id="fitBtn" type="button">Fit to screen</button>
+      <button class="btn" id="resetBtn" type="button" hidden>Reset positions</button>
+      <button class="btn" id="copyBtn" type="button">Copy outline</button>
+      <button class="btn" id="exportBtn" type="button" hidden>Save SVG</button>
+    </div>
+  </header>
+
+  <main class="stage" id="stage">
+    <svg id="svg" aria-label="Mind map"><g id="vp"><g id="edges"></g><g id="nodes"></g></g></svg>
+    <div class="hint">Click a word for ideas · drag a word to move it · drag the background to pan · scroll or pinch to zoom</div>
+    <div class="zoom">
+      <button class="btn" id="zin" type="button" aria-label="Zoom in">+</button>
+      <button class="btn" id="zout" type="button" aria-label="Zoom out">−</button>
+    </div>
+  </main>
+
+  <aside class="panel" id="panel" aria-live="polite"></aside>
+</div>
+<div class="toast" id="toast" hidden></div>
+
+<script>
+(() => {
+const LENS = { assoc:"Association", specific:"Specific", opposite:"Contrast", sense:"Sensory", context:"Context" };
+const KEY = "branch-map-v1";
+const SVGNS = "http://www.w3.org/2000/svg";
+const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+const $ = id => document.getElementById(id);
+const svg = $("svg"), vp = $("vp"), gEdges = $("edges"), gNodes = $("nodes"), stage = $("stage"), panel = $("panel");
+
+/* ---------- state ---------- */
+function seed(){
+  const N = (id,text,parent) => ({id,text,parent});
+  return {
+    example:true, sel:"n1",
+    nodes:[N("n1","Summer",null),N("n2","Ocean","n1"),N("n3","Cicadas","n1"),N("n4","Monsoon","n1"),N("n5","Waves","n2"),N("n6","Horizon","n2")],
+    sugg:{ n1:[
+      {word:"Watermelon",lens:"assoc"},{word:"Vacation",lens:"assoc"},{word:"Electric fan",lens:"assoc"},
+      {word:"Tropical nights",lens:"specific"},{word:"Thunderstorm",lens:"specific"},
+      {word:"Winter",lens:"opposite"},{word:"Shade",lens:"opposite"},
+      {word:"Asphalt heat",lens:"sense"},{word:"Pool blue",lens:"sense"},{word:"Sweat",lens:"sense"},
+      {word:"School's out",lens:"context"},{word:"Shaved ice",lens:"context"}
+    ]}
+  };
+}
+function load(){
+  try{ const s = JSON.parse(localStorage.getItem(KEY)); if(s && Array.isArray(s.nodes) && s.nodes.length && !s.example) return s; }catch(e){}
+  return seed();
+}
+let state = load();
+state.sugg = state.sugg || {};
+state.custom = state.custom || {};
+let counter = Math.max(...state.nodes.map(n => +n.id.slice(1) || 0));
+const save = () => { try{ localStorage.setItem(KEY, JSON.stringify(state)); }catch(e){} };
+
+const byId = id => state.nodes.find(n => n.id === id);
+const rootNode = () => state.nodes.find(n => !n.parent);
+function kidsMap(){ const m = {}; state.nodes.forEach(n => m[n.id] = []); state.nodes.forEach(n => { if(n.parent && m[n.parent]) m[n.parent].push(n.id); }); return m; }
+function pathOf(id){ const p = []; let n = byId(id); while(n){ p.unshift(n); n = n.parent ? byId(n.parent) : null; } return p; }
+const norm = s => String(s).trim().toLowerCase().replace(/\s+/g," ");
+
+/* ---------- capabilities ---------- */
+const hasClaude = !!(window.claude && typeof window.claude.use === "function");
+let sampleOff = false;
+const sampleP = hasClaude ? window.claude.use("sample").catch(() => null) : Promise.resolve(null);
+sampleP.then(s => { if(!s){ sampleOff = true; renderPanel(); } });
+const dlP = hasClaude ? window.claude.use("downloads").catch(() => null) : Promise.resolve(null);
+dlP.then(d => { $("exportBtn").hidden = !d; });
+
+const loading = new Set();
+const errs = {};
+
+/* ---------- view (pan / zoom) ---------- */
+const view = { x:0, y:0, k:1 };
+function applyView(){
+  vp.setAttribute("transform", `translate(${view.x},${view.y}) scale(${view.k})`);
+  const g = 24 * view.k;
+  stage.style.backgroundSize = `${g}px ${g}px`;
+  stage.style.backgroundPosition = `${view.x}px ${view.y}px`;
+}
+function zoomAt(cx, cy, nk){
+  nk = Math.min(2.5, Math.max(0.25, nk));
+  const r = svg.getBoundingClientRect(), px = cx - r.left, py = cy - r.top;
+  view.x = px - (px - view.x) * (nk / view.k);
+  view.y = py - (py - view.y) * (nk / view.k);
+  view.k = nk; applyView();
+}
+function fit(){
+  const r = svg.getBoundingClientRect(); if(!r.width || !r.height) return;
+  let x0=Infinity,y0=Infinity,x1=-Infinity,y1=-Infinity;
+  for(const e of els.values()){ x0=Math.min(x0,e.tgt.x-e.w/2); x1=Math.max(x1,e.tgt.x+e.w/2); y0=Math.min(y0,e.tgt.y-e.h/2); y1=Math.max(y1,e.tgt.y+e.h/2); }
+  if(!isFinite(x0)) return;
+  const pad = 48, bw = x1-x0+pad*2, bh = y1-y0+pad*2;
+  view.k = Math.min(1.4, Math.max(0.25, Math.min(r.width/bw, r.height/bh)));
+  view.x = r.width/2 - (x0+x1)/2*view.k;
+  view.y = r.height/2 - (y0+y1)/2*view.k;
+  applyView();
+}
+
+/* ---------- map rendering ---------- */
+const els = new Map();
+const SIZE = [ {h:46,pad:22}, {h:36,pad:16}, {h:30,pad:13} ];
+
+function layout(){
+  const kids = kidsMap(), root = rootNode(), leafMemo = {}, depth = {};
+  const leaves = id => leafMemo[id] ??= (kids[id].length ? kids[id].reduce((s,c) => s + leaves(c), 0) : 1);
+  const scale = Math.max(1, Math.sqrt(leaves(root.id) / 10));
+  const rad = d => d === 0 ? 0 : (180 + (d-1) * 155) * scale;
+  const pos = {};
+  (function place(id, a0, a1, d){
+    depth[id] = d;
+    const mid = (a0 + a1) / 2, r = rad(d);
+    pos[id] = { x: r * Math.cos(mid), y: r * Math.sin(mid) };
+    let a = a0; const total = leaves(id);
+    for(const c of kids[id]){ const span = (a1 - a0) * leaves(c) / total; place(c, a, a + span, d + 1); a += span; }
+  })(root.id, -Math.PI/2, Math.PI*1.5, 0);
+  const nodeMap = {}; state.nodes.forEach(n => nodeMap[n.id] = n);
+  (function shift(id, ax, ay){
+    const o = nodeMap[id].off; if(o){ ax += o.x; ay += o.y; }
+    pos[id] = { x: pos[id].x + ax, y: pos[id].y + ay };
+    kids[id].forEach(c => shift(c, ax, ay));
+  })(root.id, 0, 0);
+  return { pos, depth, kids };
+}
+
+function makeEl(n, d){
+  const g = document.createElementNS(SVGNS,"g");
+  g.setAttribute("tabindex","0"); g.setAttribute("role","button");
+  g.dataset.id = n.id;
+  const inner = document.createElementNS(SVGNS,"g"); inner.setAttribute("class","inner");
+  const ring = document.createElementNS(SVGNS,"rect"); ring.setAttribute("class","ring");
+  const pill = document.createElementNS(SVGNS,"rect"); pill.setAttribute("class","pill");
+  const text = document.createElementNS(SVGNS,"text");
+  inner.append(ring, pill, text); g.append(inner); gNodes.append(g);
+  const edge = document.createElementNS(SVGNS,"path"); gEdges.append(edge);
+  g.addEventListener("keydown", ev => { if(ev.key === "Enter" || ev.key === " "){ ev.preventDefault(); select(n.id); } });
+  return { g, ring, pill, text, edge, w:60, h:30, d:-1, label:null, cur:{x:0,y:0}, tgt:{x:0,y:0} };
+}
+function measure(e){
+  const s = SIZE[Math.min(e.d,2)];
+  const tw = e.text.getComputedTextLength() || e.label.length * 14;
+  e.w = Math.ceil(tw + s.pad*2); e.h = s.h;
+  e.pill.setAttribute("x",-e.w/2); e.pill.setAttribute("y",-e.h/2);
+  e.pill.setAttribute("width",e.w); e.pill.setAttribute("height",e.h);
+  e.pill.setAttribute("rx",e.h/2);
+  e.ring.setAttribute("x",-e.w/2-5); e.ring.setAttribute("y",-e.h/2-5);
+  e.ring.setAttribute("width",e.w+10); e.ring.setAttribute("height",e.h+10);
+  e.ring.setAttribute("rx",(e.h+10)/2);
+}
+
+function sync(){
+  const ids = new Set(state.nodes.map(n => n.id));
+  for(const [id,e] of els) if(!ids.has(id)){ e.g.remove(); e.edge.remove(); els.delete(id); }
+  const { pos, depth } = layout();
+  for(const n of state.nodes){
+    let e = els.get(n.id), fresh = false;
+    if(!e){
+      e = makeEl(n, depth[n.id]); els.set(n.id, e); fresh = true;
+      const p = n.parent && els.get(n.parent);
+      if(p) e.cur = { ...p.cur };
+    }
+    const d = depth[n.id];
+    if(e.label !== n.text || e.d !== d){ e.label = n.text; e.d = d; e.text.textContent = n.text; e.g.setAttribute("class", "node d"+Math.min(d,2)); measure(e); }
+    e.g.classList.toggle("sel", n.id === state.sel);
+    e.g.setAttribute("aria-label", n.text + (n.id === state.sel ? " (selected)" : ""));
+    if(fresh && n.parent){ e.g.classList.add("new"); setTimeout(() => e.g.classList.remove("new"), 400); }
+    e.edge.setAttribute("class", "edge" + (d === 1 ? " e1" : ""));
+    e.edge.style.display = n.parent ? "" : "none";
+    e.parent = n.parent; e.tgt = pos[n.id];
+  }
+  $("exampleTag").hidden = !state.example;
+  $("resetBtn").hidden = !state.nodes.some(n => n.off);
+  animate();
+}
+function dragUpdate(id){
+  const { pos, kids } = layout();
+  for(const [nid,e] of els) e.tgt = pos[nid];
+  (function snap(x){ const e = els.get(x); if(e) e.cur = { ...e.tgt }; kids[x].forEach(snap); })(id);
+  draw();
+}
+
+let raf = 0;
+function animate(){
+  if(reduceMotion){ for(const e of els.values()) e.cur = { ...e.tgt }; draw(); return; }
+  if(raf) return;
+  const step = () => {
+    let moving = false;
+    for(const e of els.values()){
+      const dx = e.tgt.x - e.cur.x, dy = e.tgt.y - e.cur.y;
+      if(Math.abs(dx) > .4 || Math.abs(dy) > .4){ e.cur.x += dx*.2; e.cur.y += dy*.2; moving = true; }
+      else e.cur = { ...e.tgt };
+    }
+    draw();
+    raf = moving ? requestAnimationFrame(step) : 0;
+  };
+  raf = requestAnimationFrame(step);
+}
+function edgeD(p, c, parentIsRoot){
+  if(parentIsRoot) return `M${p.x},${p.y}L${c.x},${c.y}`;
+  const rp = Math.hypot(p.x,p.y), rc = Math.hypot(c.x,c.y), ap = Math.atan2(p.y,p.x), ac = Math.atan2(c.y,c.x), rm = (rp+rc)/2;
+  return `M${p.x},${p.y}C${rm*Math.cos(ap)},${rm*Math.sin(ap)} ${rm*Math.cos(ac)},${rm*Math.sin(ac)} ${c.x},${c.y}`;
+}
+function draw(){
+  const root = rootNode();
+  for(const e of els.values()){
+    e.g.setAttribute("transform", `translate(${e.cur.x.toFixed(1)},${e.cur.y.toFixed(1)})`);
+    if(e.parent){ const p = els.get(e.parent); if(p) e.edge.setAttribute("d", edgeD(p.cur, e.cur, e.parent === root.id)); }
+  }
+}
+
+/* ---------- pointer: pan, pinch, select ---------- */
+const pts = new Map(); let downNode = null, moved = 0, last = null, pinch = null, dragging = false;
+svg.addEventListener("pointerdown", ev => {
+  pts.set(ev.pointerId, { x:ev.clientX, y:ev.clientY });
+  try{ svg.setPointerCapture(ev.pointerId); }catch(e){}
+  if(pts.size === 1){ const n = ev.target.closest && ev.target.closest(".node"); downNode = n ? n.dataset.id : null; moved = 0; last = { x:ev.clientX, y:ev.clientY }; }
+  else if(pts.size === 2){
+    if(dragging){ dragging = false; save(); $("resetBtn").hidden = false; }
+    downNode = null; const [a,b] = [...pts.values()];
+    pinch = { d: Math.hypot(a.x-b.x, a.y-b.y) || 1, k: view.k };
+  }
+});
+svg.addEventListener("pointermove", ev => {
+  if(!pts.has(ev.pointerId)) return;
+  pts.set(ev.pointerId, { x:ev.clientX, y:ev.clientY });
+  if(pts.size === 2 && pinch){
+    const [a,b] = [...pts.values()];
+    zoomAt((a.x+b.x)/2, (a.y+b.y)/2, pinch.k * Math.hypot(a.x-b.x, a.y-b.y) / pinch.d);
+  } else if(pts.size === 1 && last){
+    const dx = ev.clientX - last.x, dy = ev.clientY - last.y;
+    moved += Math.abs(dx) + Math.abs(dy);
+    if(moved > 5){
+      svg.classList.add("panning");
+      const n = downNode && byId(downNode);
+      if(n){
+        dragging = true;
+        const o = n.off || { x:0, y:0 };
+        n.off = { x: o.x + dx / view.k, y: o.y + dy / view.k };
+        dragUpdate(n.id);
+      } else { view.x += dx; view.y += dy; applyView(); }
+    }
+    last = { x:ev.clientX, y:ev.clientY };
+  }
+});
+function endPointer(ev){
+  if(!pts.has(ev.pointerId)) return;
+  if(pts.size === 1 && downNode && moved <= 5 && ev.type === "pointerup") select(downNode);
+  if(dragging && pts.size === 1){ dragging = false; save(); $("resetBtn").hidden = false; }
+  pts.delete(ev.pointerId);
+  if(pts.size < 2) pinch = null;
+  if(pts.size === 1){ const p = [...pts.values()][0]; last = { ...p }; moved = 99; } else last = null;
+  if(!pts.size) svg.classList.remove("panning");
+}
+svg.addEventListener("pointerup", endPointer);
+svg.addEventListener("pointercancel", endPointer);
+svg.addEventListener("wheel", ev => { ev.preventDefault(); zoomAt(ev.clientX, ev.clientY, view.k * Math.exp(-ev.deltaY * 0.0015)); }, { passive:false });
+$("zin").onclick = () => { const r = svg.getBoundingClientRect(); zoomAt(r.left+r.width/2, r.top+r.height/2, view.k*1.25); };
+$("zout").onclick = () => { const r = svg.getBoundingClientRect(); zoomAt(r.left+r.width/2, r.top+r.height/2, view.k/1.25); };
+$("fitBtn").onclick = fit;
+$("resetBtn").onclick = () => { state.nodes.forEach(n => delete n.off); save(); sync(); toast("Positions reset"); };
+
+/* ---------- actions ---------- */
+function select(id){
+  if(!byId(id)) return;
+  state.sel = id; save(); sync(); renderPanel();
+  if(!state.sugg[id] && !loading.has(id) && !sampleOff) fetchSugg(id, false);
+}
+function addChild(parentId, text){
+  text = String(text).trim().slice(0,40); if(!text) return;
+  const exists = state.nodes.some(n => n.parent === parentId && norm(n.text) === norm(text));
+  if(exists){ toast("Already on this branch"); return; }
+  state.nodes.push({ id: "n" + (++counter), text, parent: parentId });
+  save(); sync(); renderPanel();
+}
+function removeChildByText(parentId, text){
+  const child = state.nodes.find(n => n.parent === parentId && norm(n.text) === norm(text));
+  if(!child) return;
+  const sub = kidsMap()[child.id].length;
+  removeSubtree(child.id);
+  toast(sub ? `Removed "${child.text}" and its branches` : `Removed "${child.text}"`);
+}
+function removeSubtree(id){
+  const kids = kidsMap(), gone = new Set();
+  (function walk(x){ gone.add(x); kids[x].forEach(walk); })(id);
+  const parent = byId(id).parent;
+  state.nodes = state.nodes.filter(n => !gone.has(n.id));
+  gone.forEach(x => { delete state.sugg[x]; delete state.custom[x]; });
+  state.sel = parent; save(); sync(); renderPanel();
+}
+
+function buildPrompt(id, avoid){
+  const path = pathOf(id), sel = path[path.length-1];
+  const onMap = state.nodes.map(n => n.text).slice(0, 200).join(", ");
+  return [
+    "You are helping a graphic designer expand a mind map, one branch at a time.",
+    `Central theme: "${path[0].text}"`,
+    `Branch path from the center: ${path.map(n => `"${n.text}"`).join(" > ")}`,
+    `Selected word to branch from: "${sel.text}"`,
+    `Words already on the map (do not repeat them): ${onMap}`,
+    avoid.length ? `Already suggested before (give different ones): ${avoid.join(", ")}` : "",
+    "",
+    "Suggest 12 fresh next branches for the selected word: single words or very short phrases (1-3 words), concrete and evocative, connected to the selected word and loosely to the path. Avoid generic filler. Spread them across these lenses, 2-3 each:",
+    "- assoc: free association",
+    "- specific: a more specific instance, example, sub-type or detail",
+    "- opposite: a contrast, tension or counterpoint",
+    "- sense: something visual, color, sound, texture, material or smell",
+    "- context: culture, place, era, people, a reference or use case",
+    "Write every word in the same language as the selected word (Korean stays Korean, English stays English).",
+    'Reply with only a JSON array, e.g. [{"word":"...","lens":"assoc"}].'
+  ].filter(Boolean).join("\n");
+}
+function normalizeList(res, id){
+  if(res && !Array.isArray(res) && Array.isArray(res.suggestions)) res = res.suggestions;
+  if(!Array.isArray(res)) return [];
+  const seen = new Set(state.nodes.filter(n => n.parent === id).map(n => norm(n.text)));
+  const out = [];
+  for(const item of res){
+    const word = String(typeof item === "string" ? item : (item && item.word) || "").trim().slice(0,40);
+    if(!word || seen.has(norm(word))) continue;
+    seen.add(norm(word));
+    const lens = item && LENS[item.lens] ? item.lens : "assoc";
+    out.push({ word, lens });
+  }
+  return out;
+}
+const HIDE_CODES = ["not_granted","sampling_disabled","not_declared","capability_disabled","capability_removed"];
+async function fetchSugg(id, fresh){
+  const sample = await sampleP;
+  if(!sample){ sampleOff = true; renderPanel(); return; }
+  const avoid = fresh ? (state.sugg[id] || []).map(s => s.word) : [];
+  loading.add(id); delete errs[id]; renderPanel();
+  try{
+    const res = await sample.json(buildPrompt(id, avoid), { modelTier:"quick", cache: fresh ? false : true });
+    const list = normalizeList(res, id);
+    if(!list.length) throw { code:"invalid_json" };
+    if(byId(id)){ state.sugg[id] = list; save(); }
+  }catch(e){
+    const code = (e && e.code) || "upstream_error";
+    if(HIDE_CODES.includes(code)) sampleOff = true;
+    else errs[id] = code;
+  }finally{
+    loading.delete(id);
+    renderPanel();
+  }
+}
+function errCopy(code){
+  if(code === "rate_limited") return "Too many requests. Wait a moment, then try again.";
+  if(code === "session_expired") return "Your session expired. Sign in again, then retry.";
+  if(code === "refused") return "No ideas for this word. Try a different one.";
+  return "Couldn't load ideas. Try again.";
+}
+
+/* ---------- panel ---------- */
+let pendingDelete = null;
+function h(tag, cls, text){ const el = document.createElement(tag); if(cls) el.className = cls; if(text != null) el.textContent = text; return el; }
+
+function renderPanel(){
+  const focusedAdd = document.activeElement && document.activeElement.id === "addInput";
+  const draft = focusedAdd ? document.activeElement.value : "";
+  panel.textContent = "";
+  let id = state.sel; if(!byId(id)){ id = state.sel = rootNode().id; }
+  const node = byId(id), path = pathOf(id), depth = path.length - 1;
+
+  const head = h("div");
+  const eb = h("div","eyebrow"); eb.append(h("span",null, depth === 0 ? "Central word" : "Selected branch"), h("span",null,"Depth " + depth));
+  const crumbs = h("div","crumbs");
+  if(depth > 0){ path.forEach((p,i) => { if(i) crumbs.append(" › "); i === depth ? crumbs.append(h("b",null,p.text)) : crumbs.append(p.text); }); }
+  else crumbs.textContent = "Click any word on the map to grow that branch.";
+  head.append(eb, h("h2","word",node.text), crumbs);
+  panel.append(head);
+
+  // suggestions
+  const sect = h("div","sect");
+  const list = state.sugg[id];
+  const childSet = new Set(state.nodes.filter(n => n.parent === id).map(n => norm(n.text)));
+  if(loading.has(id)){
+    sect.append(h("div","status","Finding related words…"));
+    const sk = h("div","chips"); [72,56,90,64,80,52,70,60].forEach(w => { const s = h("div","skel"); s.style.width = w + "px"; sk.append(s); });
+    sect.append(sk);
+  } else if(list && list.length){
+    const groups = h("div","groups");
+    Object.keys(LENS).forEach(lens => {
+      const items = list.filter(s => s.lens === lens); if(!items.length) return;
+      const g = h("div","group"); g.append(h("h3",null,LENS[lens]));
+      const chips = h("div","chips");
+      items.forEach(s => {
+        const added = childSet.has(norm(s.word));
+        const c = h("button","chip" + (added ? " added" : ""), s.word); c.type = "button";
+        c.setAttribute("aria-pressed", added ? "true" : "false");
+        if(added){ c.title = "On the map. Click to remove"; c.onclick = () => removeChildByText(id, s.word); }
+        else c.onclick = () => addChild(id, s.word);
+        chips.append(c);
+      });
+      g.append(chips); groups.append(g);
+    });
+    sect.append(groups);
+  } else if(!sampleOff && !errs[id]){
+    sect.append(h("div","status","Loading related words…"));
+  }
+  if(errs[id]) sect.append(h("div","status err", errCopy(errs[id])));
+  if(sampleOff && !list) sect.append(h("div","status","Suggestions work when this page is open in Claude and you allow it to use Claude. You can still add words yourself below."));
+  if(!sampleOff && !loading.has(id)){
+    const row = h("div","row");
+    const more = h("button","btn", list && list.length ? "More ideas" : (errs[id] ? "Try again" : "Find related words")); more.type = "button";
+    more.onclick = () => fetchSugg(id, !!(list && list.length));
+    row.append(more); sect.append(row);
+  }
+  panel.append(sect);
+
+  // manual add
+  const addSect = h("div","sect");
+  addSect.append(h("div","eyebrow","Add your own"));
+  const suggSet = new Set((list || []).map(s => norm(s.word)));
+  const mine = [];
+  const pushMine = w => { if(!suggSet.has(norm(w)) && !mine.some(m => norm(m) === norm(w))) mine.push(w); };
+  (state.custom[id] || []).forEach(pushMine);
+  state.nodes.filter(n => n.parent === id).forEach(n => pushMine(n.text));
+  if(mine.length){
+    const chips = h("div","chips");
+    mine.forEach(w => {
+      const added = childSet.has(norm(w));
+      const c = h("button","chip" + (added ? " added" : ""), w); c.type = "button";
+      c.setAttribute("aria-pressed", added ? "true" : "false");
+      if(added){ c.title = "On the map. Click to remove"; c.onclick = () => removeChildByText(id, w); }
+      else c.onclick = () => addChild(id, w);
+      chips.append(c);
+    });
+    addSect.append(chips);
+  }
+  const f = h("form","addform"); f.autocomplete = "off";
+  const inp = h("input"); inp.id = "addInput"; inp.maxLength = 40; inp.placeholder = `A word that follows "${node.text}"`; inp.setAttribute("aria-label","Word to add"); inp.value = draft;
+  const ab = h("button","btn","Add"); ab.type = "submit";
+  f.append(inp, ab);
+  f.onsubmit = ev => { ev.preventDefault(); const v = inp.value.trim().slice(0,40); inp.value = ""; if(!v) return;
+    const cl = state.custom[id] = state.custom[id] || [];
+    if(!cl.some(m => norm(m) === norm(v))) cl.push(v);
+    addChild(id, v); setTimeout(() => { const i = $("addInput"); if(i) i.focus(); }, 0); };
+  addSect.append(f);
+  panel.append(addSect);
+  if(focusedAdd) inp.focus();
+
+  // footer
+  const foot = h("div","foot");
+  const kids = kidsMap();
+  foot.append(h("span",null, `${state.nodes.length} words · ${kids[id].length} sub-branches`));
+  if(depth > 0){
+    const del = h("button","btn" + (pendingDelete === id ? " warn" : ""), pendingDelete === id ? "Click again to delete" : "Delete branch"); del.type = "button";
+    del.onclick = () => {
+      if(pendingDelete === id){ pendingDelete = null; removeSubtree(id); }
+      else { pendingDelete = id; renderPanel(); setTimeout(() => { if(pendingDelete === id){ pendingDelete = null; renderPanel(); } }, 3500); }
+    };
+    foot.append(del);
+  }
+  panel.append(foot);
+}
+
+/* ---------- new map ---------- */
+let pendingNew = false;
+$("newForm").onsubmit = ev => {
+  ev.preventDefault();
+  const text = $("rootInput").value.trim().slice(0,40);
+  if(!text){ $("rootInput").focus(); return; }
+  if(state.nodes.length > 1 && !state.example && !pendingNew){
+    pendingNew = true; $("newBtn").textContent = "Replace map?"; $("newBtn").classList.add("warn");
+    setTimeout(() => { pendingNew = false; $("newBtn").textContent = "New map"; $("newBtn").classList.remove("warn"); }, 3500);
+    return;
+  }
+  pendingNew = false; $("newBtn").textContent = "New map"; $("newBtn").classList.remove("warn");
+  for(const e of els.values()){ e.g.remove(); e.edge.remove(); }
+  els.clear(); Object.keys(errs).forEach(k => delete errs[k]);
+  counter = 1;
+  state = { example:false, sel:"n1", nodes:[{ id:"n1", text, parent:null }], sugg:{}, custom:{} };
+  $("rootInput").value = "";
+  save(); sync(); renderPanel(); fit();
+  if(!sampleOff) fetchSugg("n1", false);
+};
+
+/* ---------- export ---------- */
+function outline(){
+  const kids = kidsMap(), lines = [];
+  (function walk(id, d){ lines.push("  ".repeat(d) + "- " + byId(id).text); kids[id].forEach(c => walk(c, d+1)); })(rootNode().id, 0);
+  return lines.join("\n");
+}
+$("copyBtn").onclick = () => {
+  const txt = outline();
+  const fallback = () => {
+    const ta = document.createElement("textarea"); ta.value = txt; ta.style.position = "fixed"; ta.style.opacity = "0";
+    document.body.append(ta); ta.select();
+    let ok = false; try{ ok = document.execCommand("copy"); }catch(e){}
+    ta.remove(); toast(ok ? "Outline copied" : "Couldn't copy");
+  };
+  try{ navigator.clipboard.writeText(txt).then(() => toast("Outline copied"), fallback); }catch(e){ fallback(); }
+};
+const esc = s => String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+function buildSVG(){
+  let x0=Infinity,y0=Infinity,x1=-Infinity,y1=-Infinity;
+  for(const e of els.values()){ x0=Math.min(x0,e.tgt.x-e.w/2); x1=Math.max(x1,e.tgt.x+e.w/2); y0=Math.min(y0,e.tgt.y-e.h/2); y1=Math.max(y1,e.tgt.y+e.h/2); }
+  const pad = 60, W = x1-x0+pad*2, H = y1-y0+pad*2, root = rootNode();
+  const C = { bg:"#ECEFF2", ink:"#13161C", surface:"#FFFFFF", line:"#C3CAD4", edge:"#A6AEBA", accent:"#2F3BE0", soft:"#DCE0FF" };
+  let out = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${x0-pad} ${y0-pad} ${W} ${H}" width="${Math.round(W)}" height="${Math.round(H)}">`;
+  out += `<rect x="${x0-pad}" y="${y0-pad}" width="${W}" height="${H}" fill="${C.bg}"/>`;
+  for(const e of els.values()){
+    if(!e.parent) continue; const p = els.get(e.parent);
+    const one = e.d === 1;
+    out += `<path d="${edgeD(p.tgt, e.tgt, e.parent === root.id)}" fill="none" stroke="${one ? C.accent : C.edge}" stroke-opacity="${one ? .45 : 1}" stroke-width="${one ? 1.8 : 1.4}"/>`;
+  }
+  for(const e of els.values()){
+    const d = Math.min(e.d,2);
+    const fill = d === 0 ? C.ink : d === 1 ? C.soft : C.surface;
+    const stroke = d === 0 ? "none" : d === 1 ? C.accent : C.line;
+    const fs = d === 0 ? 20 : d === 1 ? 15 : 13.5, fw = d === 0 ? 600 : d === 1 ? 500 : 400;
+    out += `<g transform="translate(${e.tgt.x.toFixed(1)},${e.tgt.y.toFixed(1)})"><rect x="${-e.w/2}" y="${-e.h/2}" width="${e.w}" height="${e.h}" rx="${e.h/2}" fill="${fill}" stroke="${stroke}" stroke-opacity="${d===1?.4:1}"/>`;
+    out += `<text x="0" y="0" dy="0.35em" text-anchor="middle" font-family="IBM Plex Sans KR, Apple SD Gothic Neo, sans-serif" font-size="${fs}" font-weight="${fw}" fill="${d===0?C.bg:C.ink}">${esc(e.label)}</text></g>`;
+  }
+  return out + "</svg>";
+}
+$("exportBtn").onclick = async () => {
+  const dl = await dlP; if(!dl) return;
+  try{
+    await dl.save({ filename: `mindmap-${rootNode().text.replace(/[\\/:*?"<>|\s]+/g,"-")}.svg`, data: new Blob([buildSVG()], { type:"image/svg+xml" }) });
+  }catch(e){ if(e && e.code && e.code !== "cancelled" && e.code !== "declined") toast("Couldn't save the file"); }
+};
+
+/* ---------- toast ---------- */
+let toastT = 0;
+function toast(msg){ const t = $("toast"); t.textContent = msg; t.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => t.hidden = true, 2200); }
+
+/* ---------- boot ---------- */
+sync(); for(const e of els.values()) e.cur = { ...e.tgt }; draw();
+applyView(); fit(); renderPanel();
+if(document.fonts && document.fonts.ready) document.fonts.ready.then(() => { for(const e of els.values()) measure(e); draw(); fit(); });
+let rT = 0; addEventListener("resize", () => { clearTimeout(rT); rT = setTimeout(fit, 120); });
+})();
+</script>
+
+</body></html>
