@@ -1,0 +1,277 @@
+<!doctype html><html><head>
+<script>/* standalone shim: stands in for claude.ai-only APIs so downloads work on any host */
+(function(){if(window.claude)return;var dl={save:function(o){return new Promise(function(res){var d=o.data,b=d instanceof Blob?d:new Blob([d],{type:o.mimeType||o.type||'application/octet-stream'}),a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=o.filename||'download';document.body.appendChild(a);a.click();setTimeout(function(){URL.revokeObjectURL(a.href);a.remove()},1500);res({ok:true})})}};
+window.claude={use:function(n){return n==='downloads'?Promise.resolve(dl):Promise.reject(Object.assign(new Error('Not available outside claude.ai'),{code:'unavailable'}))}};})();</script>
+<meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>Ripple Tank</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Martian+Mono:wght@300;500&display=swap">
+<style>
+/* Layout: full-bleed wave tank, one slim toolbar centred at the top */
+:root {
+  --void: #04070d;
+  --ink: #e6edf5;
+  --dim: #8592a6;
+  --line: rgba(230,237,245,0.14);
+  --glass: rgba(10,15,24,0.76);
+  --accent: #ffd27a;
+  --mono: "Martian Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+  color-scheme: dark;
+}
+html, body { height: 100%; }
+body {
+  background: var(--void); color: var(--ink); font-family: var(--mono); overflow: hidden;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+}
+#gl { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: crosshair; }
+#overlay { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.bar {
+  position: fixed; top: calc(8px + env(safe-area-inset-top, 0px));
+  left: 50%; transform: translateX(-50%);
+  display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; justify-content: center;
+  width: max-content; max-width: calc(100% - 16px - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px));
+  background: var(--glass); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+  border: 1px solid var(--line); border-radius: 6px; padding: 4px 8px;
+  font-size: 10px; line-height: 1;
+}
+.grp { display: flex; align-items: center; gap: 4px; }
+.sep { width: 1px; height: 14px; background: var(--line); }
+.ctl { display: flex; align-items: center; gap: 5px; color: var(--dim); }
+.ctl input[type=range] { width: 64px; accent-color: var(--accent); }
+.ctl output { color: var(--ink); min-width: 30px; font-variant-numeric: tabular-nums; }
+button {
+  font: inherit; color: var(--ink); background: transparent; border: 1px solid transparent;
+  border-radius: 3px; padding: 4px 6px; cursor: pointer;
+}
+button:hover { background: rgba(230,237,245,0.08); }
+button[aria-pressed="true"] { color: var(--accent); background: rgba(255,210,122,0.12); }
+button.primary { color: var(--accent); border-color: rgba(255,210,122,0.5); }
+button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.count { color: var(--dim); font-variant-numeric: tabular-nums; }
+.bar.min { display: none; }
+#nogl[hidden] { display: none; }
+#nogl { position: fixed; inset: 0; display: grid; place-items: center; color: var(--dim); text-align: center; padding: 24px; }
+</style>
+
+<canvas id="gl"></canvas>
+<canvas id="overlay"></canvas>
+<div id="nogl" hidden>This experiment needs WebGL, which this browser has turned off.</div>
+
+<div class="bar" id="panel">
+  <div class="grp">
+    <button id="mWave" aria-pressed="true" title="Live waves (M)">Waves</button>
+    <button id="mInt" aria-pressed="false" title="Intensity (M)">Intensity</button>
+  </div>
+  <span class="sep"></span>
+  <label class="ctl" for="lam">λ<input id="lam" type="range" min="12" max="140" value="46"><output id="lamOut">46</output></label>
+  <label class="ctl" for="dphi">Δφ<input id="dphi" type="range" min="-180" max="180" value="0"><output id="dphiOut">0°</output></label>
+  <label class="ctl" for="spd">Speed<input id="spd" type="range" min="0" max="3" step="0.05" value="1"><output id="spdOut">1.0×</output></label>
+  <span class="sep"></span>
+  <div class="grp">
+    <button id="pTwo">Two</button>
+    <button id="pArray">Array</button>
+    <button id="pRing">Ring</button>
+    <button id="pSlit">Grating</button>
+  </div>
+  <span class="sep"></span>
+  <div class="grp">
+    <button id="cur" aria-pressed="true" title="Cursor source">Cursor</button>
+    <button class="primary" id="pin" title="Pin (Enter)">Pin</button>
+    <button id="undo" title="Undo (Z)">Undo</button>
+    <button id="clear" title="Clear (C)">Clear</button>
+    <span class="count" id="count">0</span>
+  </div>
+</div>
+
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const cv = $('gl'), ov = $('overlay');
+  const gl = cv.getContext('webgl', { antialias: false, preserveDrawingBuffer: false });
+  const octx = ov.getContext('2d');
+  if (!gl) { $('nogl').hidden = false; return; }
+
+  const MAX = 48;
+  const vs = `attribute vec2 p; void main(){ gl_Position = vec4(p,0.,1.); }`;
+  const fs = `
+  precision highp float;
+  uniform vec2 res; uniform float dpr;
+  uniform vec3 src[${MAX}];   // x, y, phase
+  uniform int n;
+  uniform float k, t, mode;
+  vec3 waveCol(float v){
+    // troughs: deep ink blue, rest: tank, crests: warm light
+    vec3 trough = vec3(0.02,0.10,0.28);
+    vec3 mid    = vec3(0.02,0.03,0.06);
+    vec3 crest  = vec3(1.00,0.83,0.48);
+    v = clamp(v, -1., 1.);
+    return v < 0. ? mix(mid, trough, -v) : mix(mid, crest, pow(v, 0.8));
+  }
+  vec3 intCol(float I){
+    // dark nodal lines, bright antinodes (inferno-like ramp)
+    vec3 a = vec3(0.01,0.01,0.03), b = vec3(0.35,0.06,0.38), c = vec3(0.93,0.36,0.18), d = vec3(1.0,0.95,0.70);
+    I = clamp(I, 0., 1.);
+    return I < 0.33 ? mix(a,b,I/0.33) : I < 0.66 ? mix(b,c,(I-0.33)/0.33) : mix(c,d,(I-0.66)/0.34);
+  }
+  void main(){
+    vec2 fc = vec2(gl_FragCoord.x, res.y - gl_FragCoord.y) / dpr;
+    float re = 0., im = 0.;
+    for (int i = 0; i < ${MAX}; i++){
+      if (i >= n) break;
+      float r = distance(fc, src[i].xy);
+      float a = 1. / sqrt(r * k * 0.25 + 1.);
+      float ph = k * r - src[i].z;
+      re += a * cos(ph); im += a * sin(ph);
+    }
+    float norm = 1. / sqrt(max(float(n), 1.));
+    if (mode < 0.5){
+      float v = (re * cos(t) + im * sin(t)) * norm;
+      gl_FragColor = vec4(waveCol(v * 1.4), 1.);
+    } else {
+      float I = (re*re + im*im) * norm * norm;
+      gl_FragColor = vec4(intCol(sqrt(I) * 0.9), 1.);
+    }
+  }`;
+  function sh(type, src) {
+    const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s));
+    return s;
+  }
+  const prog = gl.createProgram();
+  try {
+    gl.attachShader(prog, sh(gl.VERTEX_SHADER, vs));
+    gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, fs));
+  } catch (err) {
+    $('nogl').textContent = 'The wave shader failed to compile: ' + err.message;
+    $('nogl').hidden = false; return;
+  }
+  gl.linkProgram(prog); gl.useProgram(prog);
+  const buf = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1, 1,-1, -1,1, 1,1]), gl.STATIC_DRAW);
+  const loc = gl.getAttribLocation(prog, 'p');
+  gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+  const U = name => gl.getUniformLocation(prog, name);
+  const u = { res: U('res'), dpr: U('dpr'), src: U('src'), n: U('n'), k: U('k'), t: U('t'), mode: U('mode') };
+
+  let W, H, dpr;
+  function resize() {
+    dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+    W = innerWidth; H = innerHeight;
+    cv.width = W * dpr; cv.height = H * dpr;
+    ov.width = W * dpr; ov.height = H * dpr;
+    octx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    gl.viewport(0, 0, cv.width, cv.height);
+  }
+  resize(); addEventListener('resize', resize);
+
+  // state
+  let lambda = 46, dphi = 0, speed = 1, cursorOn = true, mode = 0, paused = false, t = 0;
+  const mouse = { x: W * 0.62, y: H * 0.5 };
+  const pinned = [];
+  const arr = new Float32Array(MAX * 3);
+
+  const updateCount = () => $('count').textContent = pinned.length;
+  const pinAt = (x, y) => { if (pinned.length < MAX - 1) pinned.push({ x, y }); updateCount(); };
+
+  function frame() {
+    if (!paused) t += 0.06 * speed;
+    const list = pinned.map((p, i) => [p.x, p.y, i * dphi * Math.PI / 180]);
+    if (cursorOn) list.push([mouse.x, mouse.y, 0]);
+    arr.fill(0);
+    list.forEach((s, i) => arr.set(s, i * 3));
+    gl.uniform2f(u.res, cv.width, cv.height);
+    gl.uniform1f(u.dpr, dpr);
+    gl.uniform3fv(u.src, arr);
+    gl.uniform1i(u.n, list.length);
+    gl.uniform1f(u.k, 2 * Math.PI / lambda);
+    gl.uniform1f(u.t, t);
+    gl.uniform1f(u.mode, mode);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+
+    // source markers
+    octx.clearRect(0, 0, W, H);
+    octx.font = '500 9px "Martian Mono", monospace';
+    pinned.forEach((p, i) => {
+      octx.fillStyle = 'rgba(255,255,255,0.9)';
+      octx.beginPath(); octx.arc(p.x, p.y, 2.5, 0, 7); octx.fill();
+      octx.fillStyle = 'rgba(230,237,245,0.55)';
+      octx.fillText(String(i + 1).padStart(2, '0'), p.x + 6, p.y - 6);
+    });
+    if (cursorOn) {
+      octx.strokeStyle = 'rgba(255,210,122,0.8)';
+      octx.beginPath(); octx.arc(mouse.x, mouse.y, 6, 0, 7); octx.stroke();
+    }
+    // wavelength scale bar
+    const bx = W - 24 - lambda, by = H - 24;
+    octx.strokeStyle = 'rgba(230,237,245,0.6)'; octx.lineWidth = 1;
+    octx.beginPath(); octx.moveTo(bx, by); octx.lineTo(bx + lambda, by);
+    octx.moveTo(bx, by - 4); octx.lineTo(bx, by + 4); octx.moveTo(bx + lambda, by - 4); octx.lineTo(bx + lambda, by + 4); octx.stroke();
+    octx.fillStyle = 'rgba(230,237,245,0.6)'; octx.textAlign = 'right';
+    octx.fillText('λ', bx - 6, by + 3); octx.textAlign = 'left';
+
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+
+  // presets
+  function preset(kind) {
+    pinned.length = 0;
+    const cx = W / 2, cy = H / 2;
+    if (kind === 'two') {
+      pinAt(cx - lambda * 1.5, cy); pinAt(cx + lambda * 1.5, cy); setDphi(0);
+    } else if (kind === 'array') {
+      const N = 10, gap = lambda * 0.5;
+      for (let i = 0; i < N; i++) pinAt(cx - (N - 1) * gap / 2 + i * gap, H * 0.82);
+      setDphi(40);
+    } else if (kind === 'ring') {
+      const N = 16, r = Math.min(W, H) * 0.3;
+      for (let i = 0; i < N; i++) pinAt(cx + r * Math.cos(i / N * 2 * Math.PI), cy + r * Math.sin(i / N * 2 * Math.PI));
+      setDphi(0);
+    } else if (kind === 'slit') {
+      // a diffraction grating: a line of in-phase sources a few wavelengths apart
+      const N = 9, gap = lambda * 2.2;
+      for (let i = 0; i < N; i++) pinAt(W * 0.18, cy - (N - 1) * gap / 2 + i * gap);
+      setDphi(0);
+    }
+    setCursor(false);
+  }
+  function setDphi(v) { dphi = v; $('dphi').value = v; $('dphiOut').textContent = v + '°'; }
+  function setCursor(on) { cursorOn = on; $('cur').setAttribute('aria-pressed', on); }
+  function setMode(m) { mode = m; $('mWave').setAttribute('aria-pressed', m === 0); $('mInt').setAttribute('aria-pressed', m === 1); }
+
+  // opening state: two sources plus the cursor, so interference shows right away
+  preset('two'); setCursor(true);
+
+  // input
+  cv.addEventListener('pointermove', e => { mouse.x = e.clientX; mouse.y = e.clientY; });
+  cv.addEventListener('pointerdown', e => { mouse.x = e.clientX; mouse.y = e.clientY; });
+  addEventListener('keydown', e => {
+    if (e.key === 'Enter') { e.preventDefault(); if (!e.repeat) pinAt(mouse.x, mouse.y); return; }
+    if (e.target.tagName === 'INPUT' && e.key !== ' ') return;
+    if (e.key === ' ') { e.preventDefault(); paused = !paused; }
+    else if (e.key === 'z' || e.key === 'Z' || e.key === 'Backspace') { pinned.pop(); updateCount(); }
+    else if (e.key === 'c' || e.key === 'C') { pinned.length = 0; updateCount(); }
+    else if (e.key === 'm' || e.key === 'M') setMode(mode ? 0 : 1);
+    else if (e.key === 'h' || e.key === 'H') $('panel').classList.toggle('min');
+  });
+  const click = (id, fn) => $(id).addEventListener('click', e => { fn(); e.currentTarget.blur(); });
+  click('pin', () => pinAt(mouse.x, mouse.y));
+  click('undo', () => { pinned.pop(); updateCount(); });
+  click('clear', () => { pinned.length = 0; updateCount(); });
+  click('mWave', () => setMode(0));
+  click('mInt', () => setMode(1));
+  click('pTwo', () => preset('two'));
+  click('pArray', () => preset('array'));
+  click('pRing', () => preset('ring'));
+  click('pSlit', () => preset('slit'));
+  click('cur', () => setCursor(!cursorOn));
+  $('lam').addEventListener('input', e => { lambda = +e.target.value; $('lamOut').textContent = lambda; });
+  $('dphi').addEventListener('input', e => setDphi(+e.target.value));
+  $('spd').addEventListener('input', e => { speed = +e.target.value; $('spdOut').textContent = speed.toFixed(1) + '×'; });
+})();
+</script>
+
+</body></html>
