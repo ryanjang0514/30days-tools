@@ -1,0 +1,344 @@
+<!doctype html><html><head>
+<script>/* standalone shim: stands in for claude.ai-only APIs so downloads work on any host */
+(function(){if(window.claude)return;var dl={save:function(o){return new Promise(function(res){var d=o.data,b=d instanceof Blob?d:new Blob([d],{type:o.mimeType||o.type||'application/octet-stream'}),a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=o.filename||'download';document.body.appendChild(a);a.click();setTimeout(function(){URL.revokeObjectURL(a.href);a.remove()},1500);res({ok:true})})}};
+window.claude={use:function(n){return n==='downloads'?Promise.resolve(dl):Promise.reject(Object.assign(new Error('Not available outside claude.ai'),{code:'unavailable'}))}};})();</script>
+<meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>Asphalt Event Horizon</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anton&family=Black+Han+Sans&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+/* Layout: full-bleed WebGL road of dot particles, thin HUD pinned top + control deck pinned bottom */
+:root{
+  --void:#000000;
+  --paint:#EDEBE4;
+  --dim:#8C8B85;
+  --line:rgba(237,235,228,.16);
+  --glass:rgba(8,8,10,.62);
+  --hot:#F4E9D8;
+  --display:"Anton","Black Han Sans",Impact,"Arial Narrow",sans-serif;
+  --mono:"JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,monospace;
+  color-scheme:dark;
+}
+html,body{height:100%;background:var(--void);color:var(--paint);overflow:hidden}
+body{font-family:var(--mono);font-size:12px}
+#c{position:fixed;inset:0;width:100%;height:100%;display:block}
+
+.hud{position:fixed;left:0;right:0;top:0;display:flex;justify-content:space-between;align-items:flex-start;gap:16px;
+  padding-top:calc(14px + env(safe-area-inset-top,0px));padding-bottom:28px;
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));
+  background:linear-gradient(to bottom,rgba(5,5,6,.7),rgba(5,5,6,0));
+  pointer-events:none;transition:opacity .4s}
+.brand{font-family:var(--display);font-size:22px;line-height:.9;letter-spacing:.01em;text-transform:uppercase;transform:scaleY(1.35);transform-origin:top left}
+.brand span{display:block;color:var(--dim)}
+.readout{text-align:right;line-height:1.7;letter-spacing:.06em;text-transform:uppercase;color:var(--dim);font-variant-numeric:tabular-nums;min-width:0}
+.readout b{color:var(--paint);font-weight:600}
+.readout .now{max-width:46vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+.deck{position:fixed;left:0;right:0;bottom:0;
+  padding-bottom:calc(14px + env(safe-area-inset-bottom,0px));padding-top:14px;
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));
+  background:linear-gradient(to top,rgba(5,5,6,.9),rgba(5,5,6,.55) 70%,rgba(5,5,6,0));
+  display:grid;gap:10px;transition:opacity .4s,transform .4s}
+.row{display:flex;gap:10px;align-items:center;min-width:0}
+.entry{flex:1;min-width:0;display:flex;align-items:center;border-bottom:3px solid var(--paint)}
+.entry:focus-within{border-bottom-color:var(--hot)}
+#txt{flex:1;min-width:0;background:transparent;border:0;outline:0;color:var(--paint);
+  font-family:var(--display);font-size:28px;letter-spacing:.02em;padding:6px 2px 4px;text-transform:uppercase}
+#txt:focus{outline:0}
+#txt::placeholder{color:rgba(237,235,228,.32)}
+.btn{appearance:none;border:1px solid var(--line);background:var(--glass);color:var(--paint);font:600 11px/1 var(--mono);
+  letter-spacing:.1em;text-transform:uppercase;padding:10px 12px;border-radius:2px;cursor:pointer;white-space:nowrap}
+.btn:hover{border-color:var(--paint)}
+.btn.primary{background:var(--paint);color:var(--void);border-color:var(--paint)}
+.btn:focus-visible,input[type=range]:focus-visible,.chip button:focus-visible{outline:2px solid var(--hot);outline-offset:2px}
+
+.chips{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;min-width:0;padding-bottom:2px}
+.chips::-webkit-scrollbar{display:none}
+.chip{flex:none;display:flex;align-items:center;gap:6px;border:1px solid var(--line);background:var(--glass);
+  padding:5px 6px 5px 10px;border-radius:2px;font-family:var(--display);font-size:15px;letter-spacing:.03em;text-transform:uppercase;color:var(--dim)}
+.chip.on{color:var(--void);background:var(--paint);border-color:var(--paint)}
+.chip.next{color:var(--paint);border-color:var(--paint)}
+.chip small{font:600 9px var(--mono);letter-spacing:.1em;opacity:.8}
+.chip button{appearance:none;border:0;background:transparent;color:inherit;font:14px/1 var(--mono);cursor:pointer;padding:0 4px;opacity:.7}
+.chip button:hover{opacity:1}
+
+.ctrls{display:flex;flex-wrap:wrap;gap:8px 18px;align-items:center;color:var(--dim);letter-spacing:.08em;text-transform:uppercase;font-size:10px}
+.ctrls label{display:flex;align-items:center;gap:8px}
+.ctrls output{color:var(--paint);font-variant-numeric:tabular-nums;min-width:4.5ch}
+input[type=range]{-webkit-appearance:none;appearance:none;width:110px;height:18px;background:transparent}
+input[type=range]::-webkit-slider-runnable-track{height:2px;background:var(--line)}
+input[type=range]::-moz-range-track{height:2px;background:var(--line)}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:6px;height:16px;background:var(--paint);margin-top:-7px;border:0}
+input[type=range]::-moz-range-thumb{width:6px;height:16px;background:var(--paint);border:0;border-radius:0}
+.spacer{flex:1}
+
+body.bare .deck{opacity:0;transform:translateY(12px);pointer-events:none}
+body.bare .hud{opacity:0}
+#show{position:fixed;right:max(16px,env(safe-area-inset-right,0px));bottom:calc(14px + env(safe-area-inset-bottom,0px));opacity:0;pointer-events:none;transition:opacity .4s}
+body.bare #show{opacity:.5;pointer-events:auto}
+body.bare #show:hover{opacity:1}
+.nogl{position:fixed;inset:0;display:grid;place-items:center;padding:24px;text-align:center;color:var(--dim)}
+
+@media (max-width:560px){
+  #txt{font-size:22px}
+  input[type=range]{width:84px}
+  .brand{font-size:18px}
+}
+</style>
+
+<canvas id="c" aria-label="Tiny white particles streaming past on black, with typed text passing through"></canvas>
+
+<div class="hud" id="hud">
+  <div class="brand">Asphalt<span>Event Horizon</span></div>
+  <div class="readout">
+    <div><b id="kmh">0</b> km/h</div>
+    <div class="now">now <b id="nowLbl">—</b></div>
+    <div class="now">next <b id="nextLbl">—</b></div>
+  </div>
+</div>
+
+<div class="deck" id="deck">
+  <form class="row" id="form" autocomplete="off">
+    <div class="entry"><input id="txt" type="text" maxlength="40" placeholder="TEXT" aria-label="도로에 칠할 텍스트" enterkeyhint="send"></div>
+    <button class="btn primary" type="submit">Paint</button>
+  </form>
+  <div class="chips" id="chips" aria-label="도로 마킹 목록"></div>
+  <div class="ctrls">
+    <label for="spd">particle speed <input id="spd" type="range" min="0.2" max="4" step="0.05" value="1.6"><output id="spdO"></output></label>
+    <label for="ret">return <input id="ret" type="range" min="0" max="20" step="0.5" value="4"><output id="retO"></output></label>
+    <label for="dot">particle size <input id="dot" type="range" min="0.4" max="4" step="0.05" value="1"><output id="dotO"></output></label>
+    <span class="spacer"></span>
+    <button class="btn" type="button" id="hide">Hide UI</button>
+  </div>
+</div>
+<button class="btn" type="button" id="show">Show UI</button>
+
+<script>
+(() => {
+const cv = document.getElementById('c');
+const gl = cv.getContext('webgl', {antialias:false, alpha:false});
+if (!gl) { document.body.insertAdjacentHTML('beforeend','<div class="nogl">이 브라우저에서 WebGL을 쓸 수 없어서 렌더링이 안 돼요. 최신 Chrome이나 Safari에서 열어주세요.</div>'); return; }
+
+const VS = `attribute vec2 a;varying vec2 vUv;void main(){vUv=a*.5+.5;gl_Position=vec4(a,0.,1.);}`;
+const FS = `
+precision highp float;
+varying vec2 vUv;
+uniform vec2 uRes;
+uniform float uTime, uOff, uSpeed, uDot, uPx;
+uniform sampler2D uText;
+uniform vec4 uRect;      // x0, y0 (screen units), w, h
+uniform float uTextOn;
+
+float h21(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
+vec2 h22(vec2 p){float n=h21(p);return vec2(n,h21(p+n*17.13+3.7));}
+
+float textAt(vec2 s){
+  vec2 t=(s-uRect.xy)/uRect.zw;
+  if(t.x<0.||t.x>1.||t.y<0.||t.y>1.) return 0.;
+  return texture2D(uText,vec2(t.x,1.-t.y)).r;
+}
+
+// one layer of particles: a jittered grid, each cell maybe holding one tiny white dot.
+// sizes are in screen pixels so the dots stay crisp at any resolution.
+void dots(inout vec3 col, vec2 p, float off, float sc, float density, float seed, float paintAmt){
+  vec2 q=vec2(p.x, p.y+off)*sc;
+  q.x+=h21(vec2(floor(q.y),seed))*7.31;      // stagger rows so no columns line up
+  vec2 id=floor(q), f=fract(q);
+  float present=step(h21(id+seed*1.7),mix(density,1.,paintAmt));
+  float px=uRes.y/sc;                          // pixels per cell
+  float rpx=mix(.45,1.4,h21(id+seed+5.1))*uDot*uPx;
+  float ryx=1.+uSpeed*.45;                     // a little streak along the motion
+  float rad=min(rpx/px,.3);
+  vec2 c=.5+(h22(id+seed)-.5)*(1.-2.*rad*ryx);
+  vec2 dd=(f-c)*px; dd.y/=ryx;
+  float m=clamp(rpx+.5-length(dd),0.,1.)*present;
+  float b=h21(id+seed+9.3);
+  float lum=mix(.25+.75*b*b,1.,paintAmt);
+  col+=vec3(lum)*m;
+}
+
+void main(){
+  float asp=uRes.x/uRes.y;
+  vec2 p=vec2((vUv.x-.5)*asp,vUv.y);
+  float pt=smoothstep(.15,.85,textAt(p)*uTextOn);
+  vec3 col=vec3(0.);
+  dots(col,p,uOff*.85, 90.,.14, 1.,pt);
+  dots(col,p,uOff*1.00,160.,.11, 7.,pt);
+  dots(col,p,uOff*1.20,280.,.08,13.,pt);
+  dots(col,p,uOff*1.50, 60.,.05,19.,0.);         // a few fast ones in front
+  col=min(col,vec3(1.));
+  col+=(h21(gl_FragCoord.xy+fract(uTime)*91.)-.5)/255.;
+  gl_FragColor=vec4(col,1.);
+}`;
+
+function sh(type,src){const s=gl.createShader(type);gl.shaderSource(s,src);gl.compileShader(s);
+  if(!gl.getShaderParameter(s,gl.COMPILE_STATUS)) console.error(gl.getShaderInfoLog(s));return s;}
+const prog=gl.createProgram();
+gl.attachShader(prog,sh(gl.VERTEX_SHADER,VS));gl.attachShader(prog,sh(gl.FRAGMENT_SHADER,FS));
+gl.linkProgram(prog);gl.useProgram(prog);
+const buf=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buf);
+gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,1,-1,-1,1,1,1]),gl.STATIC_DRAW);
+const aLoc=gl.getAttribLocation(prog,'a');gl.enableVertexAttribArray(aLoc);gl.vertexAttribPointer(aLoc,2,gl.FLOAT,false,0,0);
+const U={};['uRes','uTime','uOff','uSpeed','uDot','uPx','uText','uRect','uTextOn'].forEach(n=>U[n]=gl.getUniformLocation(prog,n));
+
+const tex=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,tex);
+gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);
+gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);
+gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,1,1,0,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array([0,0,0,255]));
+gl.uniform1i(U.uText,0);
+
+/* ---------- road marking texture ---------- */
+const FONT='"Anton","Black Han Sans",Impact,sans-serif';
+function makeMarking(text){
+  const lines=text.trim().toUpperCase().split(/\s+/).filter(Boolean).slice(0,6);
+  const W=512, fs=150, stretch=1.75, lineH=fs*stretch*1.02, pad=40;
+  const H=Math.min(4096,Math.ceil(lines.length*lineH+pad*2));
+  const c=document.createElement('canvas');c.width=W;c.height=H;
+  const x=c.getContext('2d');
+  x.fillStyle='#000';x.fillRect(0,0,W,H);
+  x.fillStyle='#fff';x.textAlign='center';x.textBaseline='middle';
+  x.font=`400 ${fs}px ${FONT}`;
+  lines.forEach((ln,i)=>{
+    const m=x.measureText(ln).width||1;
+    const sx=Math.min(1.15,(W-40)/m);
+    x.save();x.translate(W/2,pad+lineH*(i+.5));x.scale(sx,stretch);x.fillText(ln,0,fs*.04);x.restore();
+  });
+  return {canvas:c,aspect:H/W};
+}
+
+/* ---------- state ---------- */
+const KEY='asphalt-eh-v1';
+let items=[];let uid=1;
+function load(){try{const v=JSON.parse(localStorage.getItem(KEY)||'null');if(Array.isArray(v)&&v.length) return v;}catch(e){}return ['SLOW','DAY 2','블랙홀'];}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(items.map(i=>i.text)));}catch(e){}}
+items=load().map(t=>({id:uid++,text:t,seen:false,lastShown:-1e9,mk:null}));
+
+const cfg={speed:1.6,ret:4,dot:1};
+if(matchMedia('(prefers-reduced-motion: reduce)').matches){cfg.speed=.4;document.getElementById('spd').value=.4;}
+
+let scroll=0, active=null, nextAllowed=0;
+const GAP=.35;
+
+function pickNext(now){
+  const fresh=items.find(i=>!i.seen);
+  if(fresh) return fresh;
+  const ready=items.filter(i=>now-i.lastShown>=cfg.ret).sort((a,b)=>a.lastShown-b.lastShown);
+  return ready[0]||null;
+}
+function peekNext(){
+  const fresh=items.find(i=>!i.seen && (!active||i!==active.item));
+  if(fresh) return fresh;
+  const pool=items.filter(i=>!active||i!==active.item).sort((a,b)=>a.lastShown-b.lastShown);
+  return pool[0]||null;
+}
+function activate(item){
+  if(!item.mk) item.mk=makeMarking(item.text);
+  gl.bindTexture(gl.TEXTURE_2D,tex);
+  gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,item.mk.canvas);
+  item.seen=true;
+  active={item,y0:scroll+1.03};
+  renderChips();
+}
+
+/* ---------- UI ---------- */
+const chipsEl=document.getElementById('chips');
+function esc(s){return s.replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));}
+let lastNextId=null;
+function renderChips(){
+  const nx=peekNext();lastNextId=nx?nx.id:null;
+  chipsEl.innerHTML=items.map(i=>{
+    const on=active&&active.item===i, nxt=!on&&nx===i;
+    return `<span class="chip${on?' on':''}${nxt?' next':''}">${on?'<small>NOW</small>':''}${nxt?'<small>NEXT</small>':''}${esc(i.text)}<button type="button" data-id="${i.id}" aria-label="${esc(i.text)} 삭제">×</button></span>`;
+  }).join('');
+  document.getElementById('nowLbl').textContent=active?active.item.text:'—';
+  document.getElementById('nextLbl').textContent=nx?nx.text:'—';
+}
+chipsEl.addEventListener('click',e=>{
+  const b=e.target.closest('button[data-id]');if(!b)return;
+  items=items.filter(i=>i.id!=b.dataset.id);save();renderChips();
+});
+const txt=document.getElementById('txt');
+document.getElementById('form').addEventListener('submit',e=>{
+  e.preventDefault();
+  const v=txt.value.trim();if(!v)return;
+  items.push({id:uid++,text:v,seen:false,lastShown:-1e9,mk:null});
+  txt.value='';save();renderChips();
+  chipsEl.scrollLeft=chipsEl.scrollWidth;
+});
+txt.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.isComposing)e.preventDefault();});
+
+function bindRange(id,key,fmt){
+  const el=document.getElementById(id),o=document.getElementById(id+'O');
+  const up=()=>{cfg[key]=parseFloat(el.value);o.textContent=fmt(cfg[key]);};
+  el.addEventListener('input',up);up();
+}
+bindRange('spd','speed',v=>v.toFixed(2)+'×');
+bindRange('ret','ret',v=>v.toFixed(1)+'s');
+bindRange('dot','dot',v=>v.toFixed(2)+'×');
+
+document.getElementById('hide').onclick=()=>{document.body.classList.add('bare');};
+document.getElementById('show').onclick=()=>{document.body.classList.remove('bare');txt.focus();};
+addEventListener('keydown',e=>{
+  if(e.key==='Escape'){document.body.classList.toggle('bare');if(!document.body.classList.contains('bare'))txt.focus();}
+  else if(document.body.classList.contains('bare')&&e.key.length===1&&!e.metaKey&&!e.ctrlKey){document.body.classList.remove('bare');txt.focus();}
+});
+
+/* ---------- loop ---------- */
+let dprScale=Math.min(devicePixelRatio||1,2);
+function resize(){
+  const w=Math.floor(innerWidth*dprScale),h=Math.floor(innerHeight*dprScale);
+  if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h;gl.viewport(0,0,w,h);}
+}
+addEventListener('resize',resize);resize();
+
+let last=performance.now()/1000, frames=0, tAcc=0, tuned=false, started=false;
+const kmh=document.getElementById('kmh');
+let lastChipRefresh=0;
+function frame(){
+  const now=performance.now()/1000;let dt=Math.min(.05,now-last);last=now;
+  if(!tuned){frames++;tAcc+=dt;if(frames===90){tuned=true;if(tAcc/90>.024){dprScale=Math.max(.6,dprScale*.65);resize();}}}
+  resize();
+  const asp=cv.width/cv.height;
+  scroll+=cfg.speed*dt;
+
+  let rect=[0,0,0,0], on=0;
+  if(active){
+    const mk=active.item.mk;
+    const Wm=Math.min(.5,asp*.78), Hm=Wm*mk.aspect;
+    const y=active.y0-scroll;
+    if(y+Hm<-.06){active.item.lastShown=now;active=null;nextAllowed=scroll+GAP;renderChips();}
+    else{rect=[-Wm/2,y,Wm,Hm];on=1;}
+  }
+  if(!active&&started&&scroll>=nextAllowed){const n=pickNext(now);if(n)activate(n);}
+  if(now-lastChipRefresh>.5){lastChipRefresh=now;const nx=peekNext();if((nx?nx.id:null)!==lastNextId)renderChips();}
+
+
+  gl.uniform2f(U.uRes,cv.width,cv.height);
+  gl.uniform1f(U.uTime,now);
+  gl.uniform1f(U.uOff,scroll%100);
+  gl.uniform1f(U.uSpeed,cfg.speed);
+  gl.uniform1f(U.uDot,cfg.dot);
+  gl.uniform1f(U.uPx,dprScale);
+  gl.uniform4f(U.uRect,rect[0],rect[1],rect[2],rect[3]);
+  gl.uniform1f(U.uTextOn,on);
+  gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
+
+  kmh.textContent=Math.round(cfg.speed*8*3.6); // screen height ≈ 8 m of road
+  requestAnimationFrame(frame);
+}
+renderChips();
+requestAnimationFrame(frame);
+const fontsReady=Promise.all([
+  document.fonts?document.fonts.load('400 150px "Anton"','SLOW'):0,
+  document.fonts?document.fonts.load('400 150px "Black Han Sans"','블랙홀'):0
+]).catch(()=>{});
+Promise.race([fontsReady,new Promise(r=>setTimeout(r,2500))]).then(()=>{items.forEach(i=>i.mk=null);started=true;nextAllowed=scroll+.15;});
+if(matchMedia('(pointer:fine)').matches) txt.focus();
+})();
+</script>
+
+</body></html>
